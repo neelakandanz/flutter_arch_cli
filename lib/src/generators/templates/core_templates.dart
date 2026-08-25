@@ -1,0 +1,558 @@
+/// Generates all files for the core/ layer.
+class CoreTemplates {
+  const CoreTemplates._();
+
+  static Map<String, String> generate({required String projectName}) {
+    return {
+      ..._constants(),
+      ..._enums(),
+      ..._errors(),
+      ..._exceptions(),
+      ..._extensions(),
+      ..._helpers(),
+      ..._utils(),
+      ..._validators(),
+      ..._network(projectName),
+      ..._storage(projectName),
+      ..._services(projectName),
+    };
+  }
+
+  static Map<String, String> _constants() => {
+    'lib/core/constants/app_constants.dart': '''
+/// Application-wide constants.
+class AppConstants {
+  AppConstants._();
+
+  static const String appName = 'Enterprise App';
+  static const int paginationLimit = 20;
+  static const int otpLength = 6;
+  static const Duration sessionTimeout = Duration(minutes: 30);
+  static const Duration cacheExpiry = Duration(hours: 24);
+  static const String dateFormat = 'dd/MM/yyyy';
+  static const String timeFormat = 'HH:mm';
+  static const String dateTimeFormat = 'dd/MM/yyyy HH:mm';
+}
+''',
+  };
+
+  static Map<String, String> _enums() => {
+    'lib/core/enums/status_enum.dart': '''
+/// Common status enumerations used across the application.
+enum LoadingStatus { initial, loading, success, error }
+
+enum UserRole { admin, manager, employee, hr }
+
+enum SortOrder { ascending, descending }
+''',
+  };
+
+  static Map<String, String> _errors() => {
+    'lib/core/errors/failures.dart': '''
+/// Abstract base class for all application failures.
+///
+/// Follows Clean Architecture pattern for error handling
+/// across domain and data layers.
+abstract class Failure {
+  const Failure({required this.message, this.code});
+  final String message;
+  final String? code;
+
+  @override
+  String toString() => 'Failure(message: \$message, code: \$code)';
+}
+
+class ServerFailure extends Failure {
+  const ServerFailure({required super.message, super.code});
+}
+
+class CacheFailure extends Failure {
+  const CacheFailure({required super.message, super.code});
+}
+
+class NetworkFailure extends Failure {
+  const NetworkFailure({super.message = 'No internet connection', super.code});
+}
+
+class AuthFailure extends Failure {
+  const AuthFailure({required super.message, super.code});
+}
+
+class ValidationFailure extends Failure {
+  const ValidationFailure({required super.message, super.code});
+}
+''',
+  };
+
+  static Map<String, String> _exceptions() => {
+    'lib/core/exceptions/app_exception.dart': '''
+/// Base exception class for the application.
+class AppException implements Exception {
+  const AppException({required this.message, this.code, this.stackTrace});
+  final String message;
+  final String? code;
+  final StackTrace? stackTrace;
+
+  @override
+  String toString() => 'AppException(message: \$message, code: \$code)';
+}
+
+class ServerException extends AppException {
+  const ServerException({required super.message, super.code, super.stackTrace});
+}
+
+class CacheException extends AppException {
+  const CacheException({required super.message, super.code, super.stackTrace});
+}
+
+class UnauthorizedException extends AppException {
+  const UnauthorizedException({
+    super.message = 'Unauthorized access',
+    super.code,
+    super.stackTrace,
+  });
+}
+
+class NotFoundException extends AppException {
+  const NotFoundException({
+    super.message = 'Resource not found',
+    super.code,
+    super.stackTrace,
+  });
+}
+''',
+  };
+
+  static Map<String, String> _extensions() => {
+    'lib/core/extensions/string_extensions.dart': '''
+/// String utility extensions.
+extension StringExtensions on String {
+  String get capitalize =>
+      isEmpty ? this : '\${this[0].toUpperCase()}\${substring(1)}';
+
+  String get capitalizeWords =>
+      split(' ').map((w) => w.capitalize).join(' ');
+
+  bool get isEmail =>
+      RegExp(r'^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,4}\$').hasMatch(this);
+
+  bool get isPhone => RegExp(r'^\\+?[0-9]{10,15}\$').hasMatch(this);
+
+  bool get isNumeric => double.tryParse(this) != null;
+}
+''',
+    'lib/core/extensions/context_extensions.dart': '''
+import 'package:flutter/material.dart';
+
+/// BuildContext convenience extensions.
+extension ContextExtensions on BuildContext {
+  ThemeData get theme => Theme.of(this);
+  TextTheme get textTheme => Theme.of(this).textTheme;
+  ColorScheme get colorScheme => Theme.of(this).colorScheme;
+  MediaQueryData get mediaQuery => MediaQuery.of(this);
+  Size get screenSize => MediaQuery.sizeOf(this);
+  double get screenWidth => screenSize.width;
+  double get screenHeight => screenSize.height;
+  bool get isDarkMode => theme.brightness == Brightness.dark;
+
+  void showSnackBar(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(this).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? colorScheme.error : null,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+}
+''',
+    'lib/core/extensions/datetime_extensions.dart': '''
+import 'package:intl/intl.dart';
+
+/// DateTime utility extensions.
+extension DateTimeExtensions on DateTime {
+  String format([String pattern = 'dd/MM/yyyy']) => DateFormat(pattern).format(this);
+  String get timeAgo {
+    final diff = DateTime.now().difference(this);
+    if (diff.inDays > 365) return '\${(diff.inDays / 365).floor()}y ago';
+    if (diff.inDays > 30) return '\${(diff.inDays / 30).floor()}mo ago';
+    if (diff.inDays > 0) return '\${diff.inDays}d ago';
+    if (diff.inHours > 0) return '\${diff.inHours}h ago';
+    if (diff.inMinutes > 0) return '\${diff.inMinutes}m ago';
+    return 'Just now';
+  }
+  bool get isToday {
+    final now = DateTime.now();
+    return year == now.year && month == now.month && day == now.day;
+  }
+}
+''',
+  };
+
+  static Map<String, String> _helpers() => {
+    'lib/core/helpers/date_helper.dart': '''
+import 'package:intl/intl.dart';
+
+/// Date formatting and manipulation helpers.
+class DateHelper {
+  DateHelper._();
+
+  static String formatDate(DateTime date, [String pattern = 'dd/MM/yyyy']) {
+    return DateFormat(pattern).format(date);
+  }
+
+  static String formatTime(DateTime date, [String pattern = 'HH:mm']) {
+    return DateFormat(pattern).format(date);
+  }
+
+  static DateTime? tryParse(String dateStr, [String pattern = 'dd/MM/yyyy']) {
+    try { return DateFormat(pattern).parse(dateStr); } catch (_) { return null; }
+  }
+}
+''',
+  };
+
+  static Map<String, String> _utils() => {
+    'lib/core/utils/debouncer.dart': '''
+import 'dart:async';
+
+/// Debouncer utility to limit the rate of function execution.
+class Debouncer {
+  Debouncer({this.duration = const Duration(milliseconds: 500)});
+  final Duration duration;
+  Timer? _timer;
+
+  void call(void Function() action) {
+    _timer?.cancel();
+    _timer = Timer(duration, action);
+  }
+
+  void dispose() => _timer?.cancel();
+}
+''',
+  };
+
+  static Map<String, String> _validators() => {
+    'lib/core/validators/form_validators.dart': '''
+/// Common form field validators.
+class FormValidators {
+  FormValidators._();
+
+  static String? required(String? value, [String field = 'This field']) {
+    if (value == null || value.trim().isEmpty) return '\$field is required';
+    return null;
+  }
+
+  static String? email(String? value) {
+    if (value == null || value.isEmpty) return 'Email is required';
+    if (!RegExp(r'^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,4}\$').hasMatch(value)) {
+      return 'Please enter a valid email';
+    }
+    return null;
+  }
+
+  static String? password(String? value) {
+    if (value == null || value.isEmpty) return 'Password is required';
+    if (value.length < 8) return 'Password must be at least 8 characters';
+    return null;
+  }
+
+  static String? phone(String? value) {
+    if (value == null || value.isEmpty) return 'Phone number is required';
+    if (!RegExp(r'^\\+?[0-9]{10,15}\$').hasMatch(value)) {
+      return 'Please enter a valid phone number';
+    }
+    return null;
+  }
+
+  static String? confirmPassword(String? value, String? password) {
+    if (value != password) return 'Passwords do not match';
+    return null;
+  }
+}
+''',
+  };
+
+  static Map<String, String> _network(String projectName) => {
+    'lib/core/network/api_client.dart': _apiClient(projectName),
+    'lib/core/network/api_endpoints.dart': _apiEndpoints(),
+    'lib/core/network/api_interceptor.dart': _apiInterceptor(projectName),
+    'lib/core/network/network_info.dart': _networkInfo(),
+  };
+
+  static String _apiClient(String projectName) => '''
+import 'package:dio/dio.dart';
+import 'package:get/get.dart' hide Response, FormData, MultipartFile;
+
+import '../../app/config/app_config.dart';
+import 'api_interceptor.dart';
+
+/// Centralized HTTP client built on Dio.
+///
+/// Pre-configured with base URL, timeouts, and interceptors.
+class ApiClient extends GetxService {
+  late final Dio _dio;
+
+  Dio get dio => _dio;
+
+  @override
+  void onInit() {
+    super.onInit();
+    final config = AppConfig.instance;
+
+    _dio = Dio(
+      BaseOptions(
+        baseUrl: config.baseUrl,
+        connectTimeout: Duration(milliseconds: config.connectTimeout),
+        receiveTimeout: Duration(milliseconds: config.receiveTimeout),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+      ),
+    );
+
+    _dio.interceptors.addAll([
+      ApiInterceptor(),
+      if (config.enableLogging) LogInterceptor(
+        requestBody: true,
+        responseBody: true,
+      ),
+    ]);
+  }
+
+  Future<Response<T>> get<T>(String path, {Map<String, dynamic>? queryParameters}) =>
+      _dio.get<T>(path, queryParameters: queryParameters);
+
+  Future<Response<T>> post<T>(String path, {dynamic data}) =>
+      _dio.post<T>(path, data: data);
+
+  Future<Response<T>> put<T>(String path, {dynamic data}) =>
+      _dio.put<T>(path, data: data);
+
+  Future<Response<T>> patch<T>(String path, {dynamic data}) =>
+      _dio.patch<T>(path, data: data);
+
+  Future<Response<T>> delete<T>(String path, {dynamic data}) =>
+      _dio.delete<T>(path, data: data);
+}
+''';
+
+  static String _apiEndpoints() => '''
+/// Centralized API endpoint definitions.
+class ApiEndpoints {
+  ApiEndpoints._();
+
+  // Auth
+  static const String login = '/auth/login';
+  static const String register = '/auth/register';
+  static const String refreshToken = '/auth/refresh';
+  static const String logout = '/auth/logout';
+  static const String forgotPassword = '/auth/forgot-password';
+
+  // Users
+  static const String users = '/users';
+  static String userById(String id) => '/users/\$id';
+
+  // Employees
+  static const String employees = '/employees';
+  static String employeeById(String id) => '/employees/\$id';
+
+  // Attendance
+  static const String attendance = '/attendance';
+  static const String checkIn = '/attendance/check-in';
+  static const String checkOut = '/attendance/check-out';
+
+  // Leave
+  static const String leaves = '/leaves';
+  static String leaveById(String id) => '/leaves/\$id';
+
+  // Payroll
+  static const String payroll = '/payroll';
+
+  // Reports
+  static const String reports = '/reports';
+}
+''';
+
+  static String _apiInterceptor(String projectName) => '''
+import 'package:dio/dio.dart';
+import 'package:get/get.dart' hide Response;
+
+import '../storage/secure_storage.dart';
+import '../storage/storage_keys.dart';
+
+/// API interceptor for authentication and error handling.
+class ApiInterceptor extends Interceptor {
+  @override
+  Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+    final secureStorage = Get.find<SecureStorage>();
+    final token = await secureStorage.read(StorageKeys.accessToken);
+    if (token != null) {
+      options.headers['Authorization'] = 'Bearer \$token';
+    }
+    handler.next(options);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    if (err.response?.statusCode == 401) {
+      // TODO: Implement token refresh or redirect to login
+    }
+    handler.next(err);
+  }
+}
+''';
+
+  static String _networkInfo() => '''
+import 'package:connectivity_plus/connectivity_plus.dart';
+
+/// Checks network connectivity status.
+class NetworkInfo {
+  NetworkInfo({Connectivity? connectivity})
+      : _connectivity = connectivity ?? Connectivity();
+
+  final Connectivity _connectivity;
+
+  Future<bool> get isConnected async {
+    final results = await _connectivity.checkConnectivity();
+    return !results.contains(ConnectivityResult.none);
+  }
+
+  Stream<List<ConnectivityResult>> get onConnectivityChanged =>
+      _connectivity.onConnectivityChanged;
+}
+''';
+
+  static Map<String, String> _storage(String projectName) => {
+    'lib/core/storage/secure_storage.dart': '''
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:get/get.dart';
+
+/// Wrapper around FlutterSecureStorage for sensitive data.
+class SecureStorage extends GetxService {
+  final FlutterSecureStorage _storage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+
+  Future<void> write(String key, String value) => _storage.write(key: key, value: value);
+  Future<String?> read(String key) => _storage.read(key: key);
+  Future<void> remove(String key) => _storage.delete(key: key);
+  Future<void> clearAll() => _storage.deleteAll();
+  Future<bool> containsKey(String key) => _storage.containsKey(key: key);
+}
+''',
+    'lib/core/storage/local_storage.dart': '''
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+
+/// Wrapper around GetStorage for non-sensitive local data.
+class LocalStorage extends GetxService {
+  final GetStorage _box = GetStorage();
+
+  T? read<T>(String key) => _box.read<T>(key);
+  Future<void> write(String key, dynamic value) => _box.write(key, value);
+  Future<void> remove(String key) => _box.remove(key);
+  Future<void> clearAll() => _box.erase();
+  bool hasKey(String key) => _box.hasData(key);
+}
+''',
+    'lib/core/storage/storage_keys.dart': '''
+/// Storage key constants for local and secure storage.
+class StorageKeys {
+  StorageKeys._();
+
+  // Auth
+  static const String accessToken = 'access_token';
+  static const String refreshToken = 'refresh_token';
+  static const String userId = 'user_id';
+
+  // Settings
+  static const String themeMode = 'theme_mode';
+  static const String locale = 'locale';
+  static const String isFirstLaunch = 'is_first_launch';
+  static const String isLoggedIn = 'is_logged_in';
+}
+''',
+  };
+
+  static Map<String, String> _services(String projectName) => {
+    'lib/core/services/auth_service.dart': '''
+import 'package:get/get.dart';
+
+import '../storage/secure_storage.dart';
+import '../storage/storage_keys.dart';
+
+/// Manages authentication state and token lifecycle.
+class AuthService extends GetxService {
+  final _isAuthenticated = false.obs;
+  bool get isAuthenticated => _isAuthenticated.value;
+
+  Future<void> saveTokens({required String accessToken, String? refreshToken}) async {
+    final storage = Get.find<SecureStorage>();
+    await storage.write(StorageKeys.accessToken, accessToken);
+    if (refreshToken != null) {
+      await storage.write(StorageKeys.refreshToken, refreshToken);
+    }
+    _isAuthenticated.value = true;
+  }
+
+  Future<void> clearSession() async {
+    final storage = Get.find<SecureStorage>();
+    await storage.remove(StorageKeys.accessToken);
+    await storage.remove(StorageKeys.refreshToken);
+    _isAuthenticated.value = false;
+  }
+
+  Future<bool> checkAuthStatus() async {
+    final storage = Get.find<SecureStorage>();
+    final token = await storage.read(StorageKeys.accessToken);
+    _isAuthenticated.value = token != null;
+    return _isAuthenticated.value;
+  }
+}
+''',
+    'lib/core/services/logging_service.dart': '''
+import 'package:get/get.dart';
+import 'package:logger/logger.dart' as log;
+
+/// Application logging service.
+class LoggingService extends GetxService {
+  static late final log.Logger _logger;
+
+  static void init() {
+    _logger = log.Logger(printer: log.PrettyPrinter(methodCount: 2));
+  }
+
+  static void debug(String message) => _logger.d(message);
+  static void info(String message) => _logger.i(message);
+  static void warning(String message) => _logger.w(message);
+  static void error(String message, [dynamic error, StackTrace? stackTrace]) =>
+      _logger.e(message, error: error, stackTrace: stackTrace);
+}
+''',
+    'lib/core/services/notification_service.dart': '''
+import 'package:get/get.dart';
+
+/// Push notification handler service.
+///
+/// TODO: Integrate with firebase_messaging or your preferred
+/// push notification provider.
+class NotificationService extends GetxService {
+  Future<void> initialize() async {
+    // TODO: Initialize notification channels and permissions
+  }
+
+  Future<String?> getDeviceToken() async {
+    // TODO: Return FCM/APNs device token
+    return null;
+  }
+
+  void handleForegroundMessage(dynamic message) {
+    // TODO: Handle foreground notification
+  }
+}
+''',
+  };
+}
