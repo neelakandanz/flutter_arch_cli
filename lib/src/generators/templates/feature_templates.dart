@@ -21,7 +21,6 @@ class FeatureTemplates {
 
   static Map<String, String> _authFeature(String projectName) {
     const f = 'authentication';
-    final className = StringUtils.toPascalCase(f);
     return {
       'lib/features/$f/bindings/auth_binding.dart': '''
 import 'package:get/get.dart';
