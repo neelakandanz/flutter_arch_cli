@@ -1,12 +1,12 @@
-name: flutter_arch_cli
+name: flutter_archx
 description: >-
   A production-ready CLI tool to scaffold enterprise-grade Flutter projects
   with a scalable, clean architecture template featuring GetX state management,
   Dio networking, secure storage, and modular feature-based structure.
 version: 1.0.0
-homepage: https://github.com/neelakandanz/flutter_arch_cli
-repository: https://github.com/neelakandanz/flutter_arch_cli
-issue_tracker: https://github.com/neelakandanz/flutter_arch_cli/issues
+homepage: https://github.com/neelakandanz/flutter_archx
+repository: https://github.com/neelakandanz/flutter_archx
+issue_tracker: https://github.com/neelakandanz/flutter_archx/issues
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

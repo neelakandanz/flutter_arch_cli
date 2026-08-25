@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter_arch_cli/flutter_arch_cli.dart';
+import 'package:flutter_archx/flutter_archx.dart';
 
 /// Entry point for the `flutter-arch` CLI tool.
 Future<void> main(List<String> args) async {

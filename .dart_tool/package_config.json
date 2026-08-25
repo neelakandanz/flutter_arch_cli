@@ -308,7 +308,7 @@
       "languageVersion": "3.4"
     },
     {
-      "name": "flutter_arch_cli",
+      "name": "flutter_archx",
       "rootUri": "../",
       "packageUri": "lib/",
       "languageVersion": "3.5"

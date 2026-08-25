@@ -1,4 +1,4 @@
-import 'package:flutter_arch_cli/src/utils/string_utils.dart';
+import 'package:flutter_archx/src/utils/string_utils.dart';
 import 'package:test/test.dart';
 
 void main() {

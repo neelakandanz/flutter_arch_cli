@@ -1,10 +1,10 @@
 {
   "roots": [
-    "flutter_arch_cli"
+    "flutter_archx"
   ],
   "packages": [
     {
-      "name": "flutter_arch_cli",
+      "name": "flutter_archx",
       "version": "1.0.0",
       "dependencies": [
         "args",

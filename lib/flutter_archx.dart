@@ -1,4 +1,4 @@
-/// flutter_arch_cli — Enterprise Flutter Architecture CLI
+/// flutter_archx — Enterprise Flutter Architecture CLI
 ///
 /// A production-ready CLI tool to scaffold enterprise-grade Flutter projects
 /// with a scalable, clean architecture template.

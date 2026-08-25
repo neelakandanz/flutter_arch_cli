@@ -4,7 +4,7 @@ import 'package:mason_logger/mason_logger.dart';
 
 import 'create_command.dart';
 
-/// The version of the flutter_arch_cli package.
+/// The version of the flutter_archx package.
 const packageVersion = '1.0.0';
 
 /// The command runner for the `flutter-arch` CLI.

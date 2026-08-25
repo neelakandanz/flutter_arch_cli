@@ -1,6 +1,6 @@
-# flutter_arch_cli
+# flutter_archx
 
-[![pub package](https://img.shields.io/pub/v/flutter_arch_cli.svg)](https://pub.dev/packages/flutter_arch_cli)
+[![pub package](https://img.shields.io/pub/v/flutter_archx.svg)](https://pub.dev/packages/flutter_archx)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
 A production-ready CLI tool to scaffold **enterprise-grade Flutter projects** with a scalable, clean architecture template.
@@ -19,7 +19,7 @@ A production-ready CLI tool to scaffold **enterprise-grade Flutter projects** wi
 ## Installation
 
 ```bash
-dart pub global activate flutter_arch_cli
+dart pub global activate flutter_archx
 ```
 
 ## Usage

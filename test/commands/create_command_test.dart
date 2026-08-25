@@ -1,4 +1,4 @@
-import 'package:flutter_arch_cli/src/commands/flutter_arch_runner.dart';
+import 'package:flutter_archx/src/commands/flutter_arch_runner.dart';
 import 'package:test/test.dart';
 
 void main() {
