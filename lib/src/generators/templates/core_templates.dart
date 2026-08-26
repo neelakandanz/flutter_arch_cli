@@ -1,10 +1,12 @@
+import '../../utils/string_utils.dart';
+
 /// Generates all files for the core/ layer.
 class CoreTemplates {
   const CoreTemplates._();
 
   static Map<String, String> generate({required String projectName}) {
     return {
-      ..._constants(),
+      ..._constants(projectName),
       ..._enums(),
       ..._errors(),
       ..._exceptions(),
@@ -18,13 +20,13 @@ class CoreTemplates {
     };
   }
 
-  static Map<String, String> _constants() => {
-    'lib/core/constants/app_constants.dart': '''
+  static Map<String, String> _constants(String projectName) => {
+        'lib/core/constants/app_constants.dart': '''
 /// Application-wide constants.
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'Enterprise App';
+  static const String appName = '${StringUtils.toTitleCase(projectName)}';
   static const int paginationLimit = 20;
   static const int otpLength = 6;
   static const Duration sessionTimeout = Duration(minutes: 30);
@@ -34,21 +36,21 @@ class AppConstants {
   static const String dateTimeFormat = 'dd/MM/yyyy HH:mm';
 }
 ''',
-  };
+      };
 
   static Map<String, String> _enums() => {
-    'lib/core/enums/status_enum.dart': '''
+        'lib/core/enums/status_enum.dart': '''
 /// Common status enumerations used across the application.
 enum LoadingStatus { initial, loading, success, error }
 
-enum UserRole { admin, manager, employee, hr }
+enum UserRole { admin, manager, user, guest }
 
 enum SortOrder { ascending, descending }
 ''',
-  };
+      };
 
   static Map<String, String> _errors() => {
-    'lib/core/errors/failures.dart': '''
+        'lib/core/errors/failures.dart': '''
 /// Abstract base class for all application failures.
 ///
 /// Follows Clean Architecture pattern for error handling
@@ -82,10 +84,10 @@ class ValidationFailure extends Failure {
   const ValidationFailure({required super.message, super.code});
 }
 ''',
-  };
+      };
 
   static Map<String, String> _exceptions() => {
-    'lib/core/exceptions/app_exception.dart': '''
+        'lib/core/exceptions/app_exception.dart': '''
 /// Base exception class for the application.
 class AppException implements Exception {
   const AppException({required this.message, this.code, this.stackTrace});
@@ -121,10 +123,10 @@ class NotFoundException extends AppException {
   });
 }
 ''',
-  };
+      };
 
   static Map<String, String> _extensions() => {
-    'lib/core/extensions/string_extensions.dart': '''
+        'lib/core/extensions/string_extensions.dart': '''
 /// String utility extensions.
 extension StringExtensions on String {
   String get capitalize =>
@@ -141,7 +143,7 @@ extension StringExtensions on String {
   bool get isNumeric => double.tryParse(this) != null;
 }
 ''',
-    'lib/core/extensions/context_extensions.dart': '''
+        'lib/core/extensions/context_extensions.dart': '''
 import 'package:flutter/material.dart';
 
 /// BuildContext convenience extensions.
@@ -167,7 +169,7 @@ extension ContextExtensions on BuildContext {
   }
 }
 ''',
-    'lib/core/extensions/datetime_extensions.dart': '''
+        'lib/core/extensions/datetime_extensions.dart': '''
 import 'package:intl/intl.dart';
 
 /// DateTime utility extensions.
@@ -188,10 +190,10 @@ extension DateTimeExtensions on DateTime {
   }
 }
 ''',
-  };
+      };
 
   static Map<String, String> _helpers() => {
-    'lib/core/helpers/date_helper.dart': '''
+        'lib/core/helpers/date_helper.dart': '''
 import 'package:intl/intl.dart';
 
 /// Date formatting and manipulation helpers.
@@ -211,10 +213,10 @@ class DateHelper {
   }
 }
 ''',
-  };
+      };
 
   static Map<String, String> _utils() => {
-    'lib/core/utils/debouncer.dart': '''
+        'lib/core/utils/debouncer.dart': '''
 import 'dart:async';
 
 /// Debouncer utility to limit the rate of function execution.
@@ -231,10 +233,10 @@ class Debouncer {
   void dispose() => _timer?.cancel();
 }
 ''',
-  };
+      };
 
   static Map<String, String> _validators() => {
-    'lib/core/validators/form_validators.dart': '''
+        'lib/core/validators/form_validators.dart': '''
 /// Common form field validators.
 class FormValidators {
   FormValidators._();
@@ -272,14 +274,14 @@ class FormValidators {
   }
 }
 ''',
-  };
+      };
 
   static Map<String, String> _network(String projectName) => {
-    'lib/core/network/api_client.dart': _apiClient(projectName),
-    'lib/core/network/api_endpoints.dart': _apiEndpoints(),
-    'lib/core/network/api_interceptor.dart': _apiInterceptor(projectName),
-    'lib/core/network/network_info.dart': _networkInfo(),
-  };
+        'lib/core/network/api_client.dart': _apiClient(projectName),
+        'lib/core/network/api_endpoints.dart': _apiEndpoints(),
+        'lib/core/network/api_interceptor.dart': _apiInterceptor(projectName),
+        'lib/core/network/network_info.dart': _networkInfo(),
+      };
 
   static String _apiClient(String projectName) => '''
 import 'package:dio/dio.dart';
@@ -426,7 +428,7 @@ class NetworkInfo {
 ''';
 
   static Map<String, String> _storage(String projectName) => {
-    'lib/core/storage/secure_storage.dart': '''
+        'lib/core/storage/secure_storage.dart': '''
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
 
@@ -443,7 +445,7 @@ class SecureStorage extends GetxService {
   Future<bool> containsKey(String key) => _storage.containsKey(key: key);
 }
 ''',
-    'lib/core/storage/local_storage.dart': '''
+        'lib/core/storage/local_storage.dart': '''
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
@@ -458,7 +460,7 @@ class LocalStorage extends GetxService {
   bool hasKey(String key) => _box.hasData(key);
 }
 ''',
-    'lib/core/storage/storage_keys.dart': '''
+        'lib/core/storage/storage_keys.dart': '''
 /// Storage key constants for local and secure storage.
 class StorageKeys {
   StorageKeys._();
@@ -473,12 +475,13 @@ class StorageKeys {
   static const String locale = 'locale';
   static const String isFirstLaunch = 'is_first_launch';
   static const String isLoggedIn = 'is_logged_in';
+  static const String pushNotifications = 'push_notifications';
 }
 ''',
-  };
+      };
 
   static Map<String, String> _services(String projectName) => {
-    'lib/core/services/auth_service.dart': '''
+        'lib/core/services/auth_service.dart': '''
 import 'package:get/get.dart';
 
 import '../storage/secure_storage.dart';
@@ -513,7 +516,7 @@ class AuthService extends GetxService {
   }
 }
 ''',
-    'lib/core/services/logging_service.dart': '''
+        'lib/core/services/logging_service.dart': '''
 import 'package:get/get.dart';
 import 'package:logger/logger.dart' as log;
 
@@ -532,7 +535,7 @@ class LoggingService extends GetxService {
       _logger.e(message, error: error, stackTrace: stackTrace);
 }
 ''',
-    'lib/core/services/notification_service.dart': '''
+        'lib/core/services/notification_service.dart': '''
 import 'package:get/get.dart';
 
 /// Push notification handler service.
@@ -554,5 +557,5 @@ class NotificationService extends GetxService {
   }
 }
 ''',
-  };
+      };
 }

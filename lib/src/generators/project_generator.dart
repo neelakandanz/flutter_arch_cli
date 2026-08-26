@@ -1,86 +1,90 @@
 import 'package:mason_logger/mason_logger.dart';
 
+import '../models/project_config.dart';
 import '../utils/file_utils.dart';
+import 'templates/addon_templates.dart';
 import 'templates/core_templates.dart';
 import 'templates/data_templates.dart';
 import 'templates/domain_templates.dart';
 import 'templates/feature_templates.dart';
 import 'templates/main_template.dart';
 import 'templates/pubspec_template.dart';
+import 'templates/route_templates.dart';
 import 'templates/shared_templates.dart';
 
 /// Orchestrates the generation of all architecture template files.
 ///
 /// Called by [CreateCommand] after the base Flutter project is created.
-/// Generates files layer by layer with progress reporting.
+/// Every layer is derived from [config], so only the selected features and
+/// add-ons end up on disk.
 class ProjectGenerator {
   ProjectGenerator({
-    required this.projectName,
-    required this.projectPath,
-    required this.org,
-    required this.description,
+    required this.config,
     required Logger logger,
   }) : _logger = logger;
 
-  final String projectName;
-  final String projectPath;
-  final String org;
-  final String description;
+  final ProjectConfig config;
   final Logger _logger;
 
   /// Generates all template files and returns the total file count.
   Future<int> generate() async {
     var totalFiles = 0;
 
-    // --- Overwrite pubspec.yaml with enterprise dependencies ---
     totalFiles += await _generateLayer(
       name: 'Project configuration',
-      files: {
-        'pubspec.yaml': PubspecTemplate.generate(
-          projectName: projectName,
-          description: description,
-          org: org,
-        ),
-      },
+      files: {'pubspec.yaml': PubspecTemplate.generate(config: config)},
     );
 
-    // --- App layer ---
     totalFiles += await _generateLayer(
-      name: 'App layer (routes, bindings, config, theme)',
-      files: MainTemplate.generate(projectName: projectName),
+      name: 'App layer (entry point, config, theme)',
+      files: MainTemplate.generate(config: config),
     );
 
-    // --- Core layer ---
+    totalFiles += await _generateLayer(
+      name: 'Routing (${config.routes.length} routes)',
+      files: RouteTemplates.generate(config: config),
+    );
+
     totalFiles += await _generateLayer(
       name: 'Core layer (network, storage, services, utils)',
-      files: CoreTemplates.generate(projectName: projectName),
+      files: CoreTemplates.generate(projectName: config.projectName),
     );
 
-    // --- Data layer ---
     totalFiles += await _generateLayer(
       name: 'Data layer (models, datasources, repositories)',
-      files: DataTemplates.generate(projectName: projectName),
+      files: DataTemplates.generate(projectName: config.projectName),
     );
 
-    // --- Domain layer ---
     totalFiles += await _generateLayer(
       name: 'Domain layer (entities, repositories, usecases)',
-      files: DomainTemplates.generate(projectName: projectName),
+      files: DomainTemplates.generate(projectName: config.projectName),
     );
 
-    // --- Features layer ---
     totalFiles += await _generateLayer(
-      name: 'Features (auth, dashboard, employees, +5 more)',
-      files: FeatureTemplates.generate(projectName: projectName),
+      name: 'Features (${_featureSummary()})',
+      files: FeatureTemplates.generate(config: config),
     );
 
-    // --- Shared layer ---
     totalFiles += await _generateLayer(
-      name: 'Shared (widgets, components, dialogs, layouts)',
-      files: SharedTemplates.generate(projectName: projectName),
+      name: 'Shared (widgets, dialogs, layouts)',
+      files: SharedTemplates.generate(config: config),
     );
+
+    if (config.addOns.isNotEmpty) {
+      totalFiles += await _generateLayer(
+        name: 'Add-ons (${config.addOns.map((a) => a.title).join(', ')})',
+        files: AddOnTemplates.generate(config: config),
+      );
+    }
 
     return totalFiles;
+  }
+
+  String _featureSummary() {
+    final titles = config.features.map((feature) => feature.title).toList();
+    if (titles.isEmpty) return 'none selected';
+    if (titles.length <= 3) return titles.join(', ');
+    return '${titles.take(3).join(', ')}, +${titles.length - 3} more';
   }
 
   /// Generates a single layer's files with progress reporting.
@@ -88,9 +92,14 @@ class ProjectGenerator {
     required String name,
     required Map<String, String> files,
   }) async {
+    if (files.isEmpty) return 0;
+
     final progress = _logger.progress('Generating $name');
     try {
-      final count = await FileUtils.createFilesFromMap(projectPath, files);
+      final count = await FileUtils.createFilesFromMap(
+        config.projectPath,
+        files,
+      );
       progress.complete('$name ($count files)');
       return count;
     } catch (e) {

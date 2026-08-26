@@ -1,76 +1,90 @@
-/// Generates the `pubspec.yaml` content for the scaffolded Flutter project.
+import '../../models/project_config.dart';
+
+/// Generates the `pubspec.yaml` for the scaffolded Flutter project.
+///
+/// The base dependencies are the ones the always-generated `core/` layer
+/// imports; everything else comes from the selected add-ons, so a project
+/// never ships a package it does not use.
 class PubspecTemplate {
   const PubspecTemplate._();
 
+  /// Packages imported by the always-generated layers.
+  static const Map<String, String> _baseDependencies = {
+    'get': '^4.6.6',
+    'dio': '^5.7.0',
+    'get_storage': '^2.1.1',
+    'flutter_secure_storage': '^9.2.2',
+    'connectivity_plus': '^6.0.5',
+    'logger': '^2.4.0',
+    'intl': '^0.19.0',
+    'cupertino_icons': '^1.0.8',
+  };
+
   /// Returns the pubspec.yaml content.
-  static String generate({
-    required String projectName,
-    required String description,
-    required String org,
-  }) {
-    return '''name: $projectName
-description: $description
-publish_to: 'none'
-version: 1.0.0+1
+  static String generate({required ProjectConfig config}) {
+    final dependencies = <String, String>{..._baseDependencies};
+    final devDependencies = <String, String>{'flutter_lints': '^5.0.0'};
+    final sdkDependencies = <String>{};
 
-environment:
-  sdk: ">=3.5.0 <4.0.0"
+    for (final addOn in config.addOns) {
+      dependencies.addAll(addOn.dependencies);
+      devDependencies.addAll(addOn.devDependencies);
+      sdkDependencies.addAll(addOn.sdkDependencies);
+    }
 
-dependencies:
-  flutter:
-    sdk: flutter
+    final sortedDependencies = dependencies.keys.toList()..sort();
+    final sortedDevDependencies = devDependencies.keys.toList()..sort();
+    final sortedSdkDependencies = sdkDependencies.toList()..sort();
 
-  # State Management & Routing
-  get: ^4.6.6
+    final buffer = StringBuffer()
+      ..writeln('name: ${config.projectName}')
+      ..writeln('description: ${config.description}')
+      ..writeln("publish_to: 'none'")
+      ..writeln('version: 1.0.0+1')
+      ..writeln()
+      ..writeln('environment:')
+      ..writeln('  sdk: ">=3.5.0 <4.0.0"')
+      ..writeln()
+      ..writeln('dependencies:')
+      ..writeln('  flutter:')
+      ..writeln('    sdk: flutter');
 
-  # Networking
-  dio: ^5.7.0
+    for (final name in sortedSdkDependencies) {
+      buffer
+        ..writeln('  $name:')
+        ..writeln('    sdk: flutter');
+    }
 
-  # Local Storage
-  get_storage: ^2.1.1
+    buffer.writeln();
+    for (final name in sortedDependencies) {
+      buffer.writeln('  $name: ${dependencies[name]}');
+    }
 
-  # Secure Storage
-  flutter_secure_storage: ^9.2.2
+    buffer
+      ..writeln()
+      ..writeln('dev_dependencies:')
+      ..writeln('  flutter_test:')
+      ..writeln('    sdk: flutter');
+    for (final name in sortedDevDependencies) {
+      buffer.writeln('  $name: ${devDependencies[name]}');
+    }
 
-  # Connectivity
-  connectivity_plus: ^6.0.5
+    buffer
+      ..writeln()
+      ..writeln('flutter:')
+      ..writeln('  uses-material-design: true')
+      ..writeln()
+      ..writeln('  # assets:')
+      ..writeln('  #   - assets/images/')
+      ..writeln('  #   - assets/icons/')
+      ..writeln()
+      ..writeln('  # fonts:')
+      ..writeln('  #   - family: Inter')
+      ..writeln('  #     fonts:')
+      ..writeln('  #       - asset: assets/fonts/Inter-Regular.ttf')
+      ..writeln('  #       - asset: assets/fonts/Inter-SemiBold.ttf')
+      ..writeln('  #         weight: 600');
 
-  # Logging
-  logger: ^2.4.0
-
-  # Internationalization
-  intl: ^0.19.0
-
-  # UI Utilities
-  cached_network_image: ^3.4.1
-  shimmer: ^3.0.0
-
-  # Cupertino Icons
-  cupertino_icons: ^1.0.8
-
-dev_dependencies:
-  flutter_test:
-    sdk: flutter
-  flutter_lints: ^5.0.0
-
-flutter:
-  uses-material-design: true
-
-  # assets:
-  #   - assets/images/
-  #   - assets/icons/
-  #   - assets/fonts/
-
-  # fonts:
-  #   - family: Inter
-  #     fonts:
-  #       - asset: assets/fonts/Inter-Regular.ttf
-  #       - asset: assets/fonts/Inter-Medium.ttf
-  #         weight: 500
-  #       - asset: assets/fonts/Inter-SemiBold.ttf
-  #         weight: 600
-  #       - asset: assets/fonts/Inter-Bold.ttf
-  #         weight: 700
-''';
+    return buffer.toString();
   }
 }

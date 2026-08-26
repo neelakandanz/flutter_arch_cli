@@ -1,19 +1,22 @@
+import '../../models/project_config.dart';
 import '../../utils/string_utils.dart';
 
-/// Generates the main.dart and app/ layer templates.
+/// Generates the entry point and the `app/` layer.
+///
+/// The routing files are produced separately by `RouteTemplates`, because
+/// they are derived from the selected features rather than fixed.
 class MainTemplate {
   const MainTemplate._();
 
   /// Returns all files for the app layer as a map of {relativePath: content}.
-  static Map<String, String> generate({required String projectName}) {
-    final appClass = StringUtils.toPascalCase(projectName);
+  static Map<String, String> generate({required ProjectConfig config}) {
+    final appClass = StringUtils.toPascalCase(config.projectName);
 
     return {
-      'lib/main.dart': _mainDart(projectName, appClass),
-      'lib/app/app.dart': _appDart(projectName, appClass),
-      'lib/app/routes/app_routes.dart': _appRoutes(),
-      'lib/app/routes/app_pages.dart': _appPages(projectName),
-      'lib/app/bindings/initial_binding.dart': _initialBinding(projectName),
+      'lib/main.dart': _mainDart(config),
+      'lib/bootstrap.dart': _bootstrap(config, appClass),
+      'lib/app/app.dart': _appDart(config, appClass),
+      'lib/app/bindings/initial_binding.dart': _initialBinding(config),
       'lib/app/config/app_config.dart': _appConfig(),
       'lib/app/config/environment.dart': _environment(),
       'lib/app/config/flavor.dart': _flavor(),
@@ -24,57 +27,151 @@ class MainTemplate {
     };
   }
 
-  static String _mainDart(String projectName, String appClass) => '''
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:get/get.dart';
-import 'package:get_storage/get_storage.dart';
-
-import 'app/app.dart';
-import 'app/config/environment.dart';
-import 'core/services/logging_service.dart';
-
-/// Application entry point.
+  static String _mainDart(ProjectConfig config) {
+    final flavorNote = config.hasAddOn('flavors')
+        ? '''
 ///
-/// Initializes all required services before launching the app.
-Future<void> main() async {
+/// This is the default entry point. The flavor-specific entry points live in
+/// `main_dev.dart`, `main_staging.dart`, and `main_prod.dart`.'''
+        : '';
+
+    return '''
+import 'app/config/flavor.dart';
+import 'bootstrap.dart';
+
+/// Application entry point.$flavorNote
+Future<void> main() => bootstrap(Flavor.dev);
+''';
+  }
+
+  static String _bootstrap(ProjectConfig config, String appClass) {
+    final preRunServices = <String>[
+      if (config.hasAddOn('theme_switcher'))
+        '  Get.put<ThemeService>(ThemeService(), permanent: true)\n'
+            '      .loadPersistedMode();',
+      if (config.hasAddOn('localization'))
+        '  Get.put<LocalizationService>(LocalizationService(), permanent: true)\n'
+            '      .loadPersistedLanguage();',
+    ];
+
+    final needsEarlyStorage = preRunServices.isNotEmpty;
+
+    final imports = <String>[
+      "import 'package:flutter/material.dart';",
+      "import 'package:flutter/services.dart';",
+      // Only the early-service registrations below touch Get.
+      if (needsEarlyStorage) "import 'package:get/get.dart';",
+      "import 'package:get_storage/get_storage.dart';",
+      '',
+      "import 'app/app.dart';",
+      "import 'app/config/app_config.dart';",
+      "import 'app/config/environment.dart';",
+      if (config.hasAddOn('localization'))
+        "import 'core/localization/localization_service.dart';",
+      "import 'core/services/logging_service.dart';",
+      if (config.hasAddOn('theme_switcher'))
+        "import 'core/services/theme_service.dart';",
+      if (needsEarlyStorage) "import 'core/storage/local_storage.dart';",
+    ];
+
+    // The storage wrapper is needed before runApp so persisted preferences
+    // are available for the very first frame.
+    final earlyStorage = needsEarlyStorage
+        ? '''
+
+  // Preferences read below need the storage wrapper to already exist.
+  Get.put<LocalStorage>(LocalStorage(), permanent: true);
+${preRunServices.join('\n')}
+'''
+        : '';
+
+    return '''
+${imports.join('\n')}
+
+/// Boots the application for the given [flavor].
+///
+/// Every entry point funnels through here so initialization order is
+/// defined in exactly one place.
+Future<void> bootstrap(Flavor flavor) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize local storage
+  // Local storage must be ready before anything reads a preference.
   await GetStorage.init();
 
-  // Set preferred orientations
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
 
-  // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
-    const SystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
     ),
   );
 
-  // Initialize environment
-  Environment.init(flavor: Flavor.dev);
-
-  // Initialize logging
+  Environment.init(flavor: flavor);
+  AppConfig.instance.init();
   LoggingService.init();
-
+$earlyStorage
   runApp(const ${appClass}App());
 }
 ''';
+  }
 
-  static String _appDart(String projectName, String appClass) => '''
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+  static String _appDart(ProjectConfig config, String appClass) {
+    final hasTheme = config.hasAddOn('theme_switcher');
+    final hasLocale = config.hasAddOn('localization');
+    final hasOffline = config.hasAddOn('connectivity');
 
-import 'bindings/initial_binding.dart';
-import 'routes/app_pages.dart';
-import 'routes/app_routes.dart';
-import 'theme/app_theme.dart';
+    final imports = <String>[
+      "import 'package:flutter/material.dart';",
+      if (hasLocale)
+        "import 'package:flutter_localizations/flutter_localizations.dart';",
+      "import 'package:get/get.dart';",
+      '',
+      if (hasLocale) ...[
+        "import '../core/localization/app_translations.dart';",
+        "import '../core/localization/localization_service.dart';",
+      ],
+      if (hasTheme) "import '../core/services/theme_service.dart';",
+      if (hasOffline) "import '../shared/widgets/offline_banner.dart';",
+      "import 'bindings/initial_binding.dart';",
+      "import 'routes/app_pages.dart';",
+      "import 'theme/app_theme.dart';",
+    ];
+
+    final themeMode = hasTheme
+        ? 'themeMode: Get.find<ThemeService>().mode,'
+        : 'themeMode: ThemeMode.system,';
+
+    final localization = hasLocale
+        ? '''
+
+      // Localization
+      translations: AppTranslations(),
+      locale: Get.find<LocalizationService>().locale,
+      fallbackLocale: LocalizationService.fallbackLocale,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: LocalizationService.supported
+          .map((item) => item.locale)
+          .toList(),'''
+        : '''
+
+      // Localization
+      locale: Get.deviceLocale,
+      fallbackLocale: const Locale('en', 'US'),''';
+
+    final builder = hasOffline
+        ? '''
+
+      // Wraps every route, so the offline banner is global.
+      builder: (context, child) =>
+          OfflineBanner(child: child ?? const SizedBox.shrink()),'''
+        : '';
+
+    return '''
+${imports.join('\n')}
 
 /// Root application widget.
 ///
@@ -85,24 +182,20 @@ class ${appClass}App extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GetMaterialApp(
-      title: '${StringUtils.toTitleCase(projectName)}',
+      title: '${StringUtils.toTitleCase(config.projectName)}',
       debugShowCheckedModeBanner: false,
 
       // Theme
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
+      $themeMode
 
       // Routing
-      initialRoute: AppRoutes.splash,
+      initialRoute: AppPages.initial,
       getPages: AppPages.pages,
 
       // Dependency Injection
-      initialBinding: InitialBinding(),
-
-      // Localization
-      locale: Get.deviceLocale,
-      fallbackLocale: const Locale('en', 'US'),
+      initialBinding: InitialBinding(),$localization$builder
 
       // Transition
       defaultTransition: Transition.cupertino,
@@ -111,116 +204,53 @@ class ${appClass}App extends StatelessWidget {
   }
 }
 ''';
+  }
 
-  static String _appRoutes() => '''
-/// Centralized route path constants.
+  static String _initialBinding(ProjectConfig config) {
+    final hasTheme = config.hasAddOn('theme_switcher');
+    final hasLocale = config.hasAddOn('localization');
+    final hasOffline = config.hasAddOn('connectivity');
+
+    // Theme and localization services are registered in bootstrap(), before
+    // the first frame, so they are deliberately absent here.
+    final imports = <String>[
+      "import 'package:get/get.dart';",
+      '',
+      "import '../../core/network/api_client.dart';",
+      if (config.hasAuth) "import '../../core/services/auth_service.dart';",
+      if (hasOffline) "import '../../core/services/connectivity_service.dart';",
+      "import '../../core/services/logging_service.dart';",
+      if (!hasTheme && !hasLocale)
+        "import '../../core/storage/local_storage.dart';",
+      "import '../../core/storage/secure_storage.dart';",
+    ];
+
+    final localStorage = (hasTheme || hasLocale)
+        ? '    // LocalStorage is registered in bootstrap() — preferences are\n'
+            '    // read before the first frame.\n'
+        : '    Get.put<LocalStorage>(LocalStorage(), permanent: true);\n';
+
+    return '''
+${imports.join('\n')}
+
+/// Global bindings initialized when the app starts.
 ///
-/// All route paths used in the application are defined here
-/// to avoid hardcoded strings and ensure consistency.
-abstract class AppRoutes {
-  AppRoutes._();
-
-  // --- Core Routes ---
-  static const String splash = '/splash';
-  static const String onboarding = '/onboarding';
-
-  // --- Authentication ---
-  static const String login = '/login';
-  static const String register = '/register';
-  static const String forgotPassword = '/forgot-password';
-
-  // --- Main ---
-  static const String dashboard = '/dashboard';
-
-  // --- Features ---
-  static const String employees = '/employees';
-  static const String employeeDetail = '/employees/detail';
-  static const String attendance = '/attendance';
-  static const String payroll = '/payroll';
-  static const String leave = '/leave';
-  static const String leaveRequest = '/leave/request';
-  static const String recruitment = '/recruitment';
-  static const String reports = '/reports';
-
-  // --- Settings ---
-  static const String settings = '/settings';
-  static const String profile = '/profile';
-}
-''';
-
-  static String _appPages(String projectName) => '''
-import 'package:get/get.dart';
-
-import '../../features/authentication/bindings/auth_binding.dart';
-import '../../features/authentication/views/login_view.dart';
-import '../../features/dashboard/bindings/dashboard_binding.dart';
-import '../../features/dashboard/views/dashboard_view.dart';
-import 'app_routes.dart';
-
-/// Application page/route definitions.
-///
-/// Maps each route path to its corresponding view and binding.
-/// Add new pages here as features are developed.
-class AppPages {
-  AppPages._();
-
-  static final List<GetPage<dynamic>> pages = [
-    // --- Authentication ---
-    GetPage<dynamic>(
-      name: AppRoutes.login,
-      page: () => const LoginView(),
-      binding: AuthBinding(),
-      transition: Transition.fadeIn,
-    ),
-
-    // --- Dashboard ---
-    GetPage<dynamic>(
-      name: AppRoutes.dashboard,
-      page: () => const DashboardView(),
-      binding: DashboardBinding(),
-      transition: Transition.fadeIn,
-    ),
-
-    // TODO: Add more pages as features are developed.
-    // Example:
-    // GetPage(
-    //   name: AppRoutes.employees,
-    //   page: () => const EmployeesView(),
-    //   binding: EmployeesBinding(),
-    // ),
-  ];
-}
-''';
-
-  static String _initialBinding(String projectName) => '''
-import 'package:get/get.dart';
-
-import '../../core/network/api_client.dart';
-import '../../core/services/auth_service.dart';
-import '../../core/services/logging_service.dart';
-import '../../core/storage/local_storage.dart';
-import '../../core/storage/secure_storage.dart';
-
-/// Global bindings that are initialized when the app starts.
-///
-/// Register services and repositories that should be available
-/// throughout the entire application lifecycle.
+/// Anything registered here is `permanent` and survives every route change.
 class InitialBinding extends Bindings {
   @override
   void dependencies() {
     // --- Storage ---
-    Get.put<LocalStorage>(LocalStorage(), permanent: true);
-    Get.put<SecureStorage>(SecureStorage(), permanent: true);
+$localStorage    Get.put<SecureStorage>(SecureStorage(), permanent: true);
 
     // --- Services ---
     Get.put<LoggingService>(LoggingService(), permanent: true);
-    Get.put<AuthService>(AuthService(), permanent: true);
-
+${config.hasAuth ? '    Get.put<AuthService>(AuthService(), permanent: true);\n' : ''}${hasOffline ? '    Get.put<ConnectivityService>(ConnectivityService(), permanent: true);\n' : ''}
     // --- Network ---
     Get.put<ApiClient>(ApiClient(), permanent: true);
   }
 }
 ''';
+  }
 
   static String _appConfig() => '''
 import 'environment.dart';
@@ -397,7 +427,7 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.error),
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
@@ -461,7 +491,7 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.error),
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 4,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),

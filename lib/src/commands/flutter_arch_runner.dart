@@ -2,10 +2,11 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:mason_logger/mason_logger.dart';
 
+import 'add_command.dart';
 import 'create_command.dart';
 
 /// The version of the flutter_archx package.
-const packageVersion = '1.0.0';
+const packageVersion = '2.0.0';
 
 /// The command runner for the `flutter-arch` CLI.
 ///
@@ -27,6 +28,7 @@ class FlutterArchCommandRunner extends CommandRunner<int> {
     );
 
     addCommand(CreateCommand(logger: _logger));
+    addCommand(AddCommand(logger: _logger));
   }
 
   final Logger _logger;

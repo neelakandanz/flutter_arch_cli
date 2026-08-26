@@ -1,13 +1,17 @@
+import '../../models/project_config.dart';
+
 /// Generates all files for the shared/ layer.
 class SharedTemplates {
   const SharedTemplates._();
 
-  static Map<String, String> generate({required String projectName}) {
+  static Map<String, String> generate({required ProjectConfig config}) {
     return {
       'lib/shared/widgets/app_button.dart': _appButton(),
       'lib/shared/widgets/app_text_field.dart': _appTextField(),
       'lib/shared/widgets/loading_indicator.dart': _loadingIndicator(),
-      'lib/shared/components/app_drawer.dart': _appDrawer(),
+      // The drawer is only useful when the app is not tab-driven.
+      if (!config.hasFeature('main_shell'))
+        'lib/shared/components/app_drawer.dart': _appDrawer(config),
       'lib/shared/dialogs/confirm_dialog.dart': _confirmDialog(),
       'lib/shared/dialogs/error_dialog.dart': _errorDialog(),
       'lib/shared/layouts/responsive_layout.dart': _responsiveLayout(),
@@ -188,44 +192,134 @@ class LoadingIndicator extends StatelessWidget {
 }
 ''';
 
-  static String _appDrawer() => '''
-import 'package:flutter/material.dart';
+  /// Drawer entries, keyed by feature id, in display order.
+  static const Map<String, ({String label, String icon, String route})>
+      _drawerEntries = {
+    'home': (label: 'Home', icon: 'Icons.home_outlined', route: 'home'),
+    'notifications': (
+      label: 'Notifications',
+      icon: 'Icons.notifications_outlined',
+      route: 'notifications',
+    ),
+    'crud': (label: 'Items', icon: 'Icons.list_alt_outlined', route: 'items'),
+    'profile': (
+      label: 'Profile',
+      icon: 'Icons.person_outline',
+      route: 'profile',
+    ),
+    'settings': (
+      label: 'Settings',
+      icon: 'Icons.settings_outlined',
+      route: 'settings',
+    ),
+  };
 
-/// Reusable application drawer component.
+  static String _appDrawer(ProjectConfig config) {
+    final tiles = _drawerEntries.entries
+        .where((entry) => config.hasFeature(entry.key))
+        .map(
+          (entry) => '''
+          ListTile(
+            leading: const Icon(${entry.value.icon}),
+            title: const Text('${entry.value.label}'),
+            onTap: () {
+              Navigator.of(context).pop();
+              Get.toNamed<void>(AppRoutes.${entry.value.route});
+            },
+          ),''',
+        )
+        .join('\n');
+
+    final logoutTile = config.hasAuth
+        ? '''
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout),
+            title: const Text('Sign out'),
+            onTap: () => _signOut(context),
+          ),'''
+        : '';
+
+    final logoutMethod = config.hasAuth
+        ? '''
+
+  Future<void> _signOut(BuildContext context) async {
+    final confirmed = await ConfirmDialog.show(
+      context: context,
+      title: 'Sign out',
+      message: 'Are you sure you want to sign out?',
+      confirmText: 'Sign out',
+      isDanger: true,
+    );
+    if (!confirmed) return;
+
+    await Get.find<AuthService>().clearSession();
+    await Get.offAllNamed<void>(AppRoutes.${config.authRoute});
+  }'''
+        : '';
+
+    final imports = <String>[
+      "import 'package:flutter/material.dart';",
+      "import 'package:get/get.dart';",
+      '',
+      "import '../../app/routes/app_routes.dart';",
+      if (config.hasAuth) ...[
+        "import '../../core/services/auth_service.dart';",
+        "import '../dialogs/confirm_dialog.dart';",
+      ],
+    ];
+
+    return '''
+${imports.join('\n')}
+
+/// Application drawer, built from the screens this project actually has.
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
           DrawerHeader(
-            decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary),
+            decoration: BoxDecoration(color: theme.colorScheme.primary),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                const CircleAvatar(radius: 30, child: Icon(Icons.person, size: 30)),
+                const CircleAvatar(
+                  radius: 30,
+                  child: Icon(Icons.person, size: 30),
+                ),
                 const SizedBox(height: 12),
-                Text('User Name', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white)),
-                Text('user@example.com', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                // TODO: Bind these to your signed-in user.
+                Text(
+                  'User Name',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+                Text(
+                  'user@example.com',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
               ],
             ),
           ),
-          ListTile(leading: const Icon(Icons.dashboard), title: const Text('Dashboard'), onTap: () {}),
-          ListTile(leading: const Icon(Icons.people), title: const Text('Employees'), onTap: () {}),
-          ListTile(leading: const Icon(Icons.access_time), title: const Text('Attendance'), onTap: () {}),
-          const Divider(),
-          ListTile(leading: const Icon(Icons.settings), title: const Text('Settings'), onTap: () {}),
-          ListTile(leading: const Icon(Icons.logout), title: const Text('Logout'), onTap: () {}),
+$tiles
+$logoutTile
         ],
       ),
     );
-  }
+  }$logoutMethod
 }
 ''';
+  }
 
   static String _confirmDialog() => '''
 import 'package:flutter/material.dart';

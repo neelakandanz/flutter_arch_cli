@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.0.0
+
+### Added
+
+- **Interactive `create` wizard.** Running `flutter-arch create` with no flags
+  now walks through project name, organization, description, preset, features,
+  add-ons, and extras, then shows a summary and asks for confirmation before
+  writing anything.
+- **Template presets** — `minimal`, `starter`, `enterprise`, and `custom`
+  (`--preset`).
+- **Selectable features** (`--features`): splash, onboarding, login, register,
+  forgot password, home, bottom-navigation shell, notifications, profile,
+  settings, and an end-to-end CRUD module with search, pagination, detail,
+  create/edit, and delete.
+- **Selectable add-ons** (`--add-ons`): persisted theme switcher, localization
+  (English + Arabic with RTL), offline banner, cached images with shimmer,
+  build flavors, test scaffolding, GitHub Actions CI, and generated docs.
+- `--list` prints every preset, feature, and add-on with its id.
+- `--yes` skips all prompts for unattended and CI use.
+- Remembered organization: the wizard pre-fills your previous answer from
+  `~/.flutter_archx.json`. Unattended runs ignore it and stay deterministic.
+- `--git` / `--no-git` and `--pub-get` / `--no-pub-get` flags.
+
+### Changed
+
+- **Routing is now generated from the selection.** `app_routes.dart` and
+  `app_pages.dart` contain constants and `GetPage` entries only for the screens
+  the project actually has — no dead routes, no unresolved imports.
+- **`pubspec.yaml` is generated from the selection.** Only add-ons that were
+  chosen contribute dependencies.
+- Replaced the eight hardcoded HR modules (employees, attendance, payroll,
+  leave, recruitment, reports) with the generic feature catalog above.
+- The app drawer is built from the selected screens instead of a fixed HR menu,
+  and is omitted entirely when the bottom-navigation shell is used.
+- Initialization moved into `lib/bootstrap.dart` so every entry point shares
+  one startup path; `AppConfig.instance.init()` is now actually called.
+- Git initialization now runs `git init` explicitly. Previously `--no-git`
+  passed an unrelated `--no-pub` flag to `flutter create` and never affected
+  git at all.
+
+### Fixed
+
+- Generated projects did not compile on current Flutter: `SystemUIOverlayStyle`
+  should be `SystemUiOverlayStyle`, and `CardTheme` should be `CardThemeData`.
+- `ItemRepository` and other repositories are plain classes rather than
+  `GetxService`, so they can be mocked in tests without GetX lifecycle errors.
+- Selecting `register` or `forgot_password` without `login` now pulls `login`
+  in automatically instead of generating links to a missing route.
+
 ## 1.0.0
 
 - Initial release

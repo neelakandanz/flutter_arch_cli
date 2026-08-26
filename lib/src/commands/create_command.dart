@@ -4,15 +4,21 @@ import 'package:args/command_runner.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 
+import '../config/catalog.dart';
 import '../generators/project_generator.dart';
+import '../models/project_config.dart';
 import '../utils/string_utils.dart';
+import 'create_wizard.dart';
 
-/// The `create` command for scaffolding a new Flutter project
-/// with enterprise architecture.
+/// The `create` command for scaffolding a new Flutter project.
 ///
-/// Usage:
+/// Run with no flags it walks the user through a step-by-step wizard; supply
+/// flags (or `--yes`) and it runs unattended, which is what CI wants.
+///
 /// ```bash
-/// flutter-arch create <project_name> [--org com.example] [--description "..."]
+/// flutter-arch create                     # interactive
+/// flutter-arch create my_app --yes        # starter preset, no questions
+/// flutter-arch create my_app -p custom -f splash,login,home
 /// ```
 class CreateCommand extends Command<int> {
   CreateCommand({Logger? logger}) : _logger = logger ?? Logger() {
@@ -21,18 +27,53 @@ class CreateCommand extends Command<int> {
         'org',
         abbr: 'o',
         help: 'The organization identifier (reverse domain notation).',
-        defaultsTo: 'com.example',
       )
       ..addOption(
         'description',
         abbr: 'd',
         help: 'The project description.',
       )
+      ..addOption(
+        'preset',
+        abbr: 'p',
+        help: 'Template preset to start from.',
+        allowed: Catalog.presets.map((preset) => preset.id),
+        allowedHelp: {
+          for (final preset in Catalog.presets) preset.id: preset.description,
+        },
+      )
+      ..addOption(
+        'features',
+        abbr: 'f',
+        help: 'Comma-separated feature ids, or "all". '
+            'Overrides the preset. See --list.',
+      )
+      ..addOption(
+        'add-ons',
+        abbr: 'a',
+        help: 'Comma-separated add-on ids, "all", or "none". '
+            'Overrides the preset. See --list.',
+      )
       ..addFlag(
-        'no-git',
+        'list',
         negatable: false,
-        help: 'Skip git initialization.',
-        defaultsTo: false,
+        help: 'List every available preset, feature, and add-on, then exit.',
+      )
+      ..addFlag(
+        'yes',
+        abbr: 'y',
+        negatable: false,
+        help: 'Skip all prompts and accept the defaults.',
+      )
+      ..addFlag(
+        'git',
+        defaultsTo: true,
+        help: 'Initialize a git repository.',
+      )
+      ..addFlag(
+        'pub-get',
+        defaultsTo: true,
+        help: 'Run "flutter pub get" after generating.',
       );
   }
 
@@ -46,40 +87,49 @@ class CreateCommand extends Command<int> {
       'Create a new Flutter project with enterprise architecture template.';
 
   @override
-  String get invocation => 'flutter-arch create <project_name>';
+  String get invocation => 'flutter-arch create [project_name] [options]';
 
   @override
   Future<int> run() async {
-    // --- Validate arguments ---
-    final args = argResults!.rest;
-    if (args.isEmpty) {
-      _logger.err('No project name specified.');
-      _logger.info('Usage: $invocation');
+    final results = argResults!;
+
+    if (results['list'] == true) {
+      _printCatalog();
+      return ExitCode.success.code;
+    }
+
+    // --- Validate positional arguments ---
+    final rest = results.rest;
+    if (rest.length > 1) {
+      _logger
+        ..err('Too many arguments. Only one project name is allowed.')
+        ..info('Usage: $invocation');
       return ExitCode.usage.code;
     }
 
-    if (args.length > 1) {
-      _logger.err('Too many arguments. Only one project name is allowed.');
-      _logger.info('Usage: $invocation');
+    final projectName = rest.isEmpty ? null : rest.first;
+    if (projectName != null) {
+      final validationError = StringUtils.validatePackageName(projectName);
+      if (validationError != null) {
+        _logger.err(validationError);
+        return ExitCode.usage.code;
+      }
+    }
+
+    // Prompts need a real terminal; without one every question must already
+    // be answered by a flag.
+    final interactive =
+        results['yes'] != true && stdin.hasTerminal && stdout.hasTerminal;
+
+    if (projectName == null && !interactive) {
+      _logger
+        ..err('No project name specified.')
+        ..info('Usage: $invocation');
       return ExitCode.usage.code;
     }
 
-    final projectName = args.first;
-    final validationError = StringUtils.validatePackageName(projectName);
-    if (validationError != null) {
-      _logger.err(validationError);
-      return ExitCode.usage.code;
-    }
-
-    final org = argResults!['org'] as String;
-    final description = argResults!['description'] as String? ??
-        'A new Flutter project built with enterprise architecture.';
-    final skipGit = argResults!['no-git'] as bool;
-
-    final projectPath = p.join(Directory.current.path, projectName);
-
-    // --- Check if directory already exists ---
-    if (await Directory(projectPath).exists()) {
+    if (projectName != null &&
+        await Directory(p.join(Directory.current.path, projectName)).exists()) {
       _logger.err(
         'Directory "$projectName" already exists. '
         'Please choose a different name or delete the existing directory.',
@@ -87,35 +137,85 @@ class CreateCommand extends Command<int> {
       return ExitCode.cantCreate.code;
     }
 
-    // --- Print header ---
+    // --- Resolve selections ---
+    Set<String>? featureIds;
+    if (results['features'] != null) {
+      featureIds = _parseIds(
+        results['features'] as String,
+        known: Catalog.features.map((feature) => feature.id).toSet(),
+        label: 'feature',
+      );
+      if (featureIds == null) return ExitCode.usage.code;
+    }
+
+    Set<String>? addOnIds;
+    if (results['add-ons'] != null) {
+      addOnIds = _parseIds(
+        results['add-ons'] as String,
+        known: Catalog.addOns.map((addOn) => addOn.id).toSet(),
+        label: 'add-on',
+      );
+      if (addOnIds == null) return ExitCode.usage.code;
+    }
+
+    final config = CreateWizard(logger: _logger).run(
+      interactive: interactive,
+      projectName: projectName,
+      org: results.wasParsed('org') ? results['org'] as String : null,
+      description: results.wasParsed('description')
+          ? results['description'] as String
+          : null,
+      presetId: results['preset'] as String?,
+      featureIds: featureIds,
+      addOnIds: addOnIds,
+      initGit: results.wasParsed('git') ? results['git'] as bool : null,
+      runPubGet:
+          results.wasParsed('pub-get') ? results['pub-get'] as bool : null,
+    );
+
+    if (config == null) return ExitCode.success.code;
+
+    // Without at least one screen there are no routes, and the generated
+    // app_pages.dart would reference an initial route that does not exist.
+    if (config.featureIds.isEmpty) {
+      _logger
+        ..err('At least one feature must be selected.')
+        ..info('Run "flutter-arch create --list" to see valid ids.');
+      return ExitCode.usage.code;
+    }
+
+    return _generate(config);
+  }
+
+  // ── Generation pipeline ─────────────────────────────────────────
+
+  Future<int> _generate(ProjectConfig config) async {
     _logger
-      ..info('')
       ..info(
         lightCyan.wrap(
-          '🏗️  Creating enterprise Flutter project: $projectName',
+          '🏗️  Creating ${config.projectName}',
         )!,
       )
-      ..info(darkGray.wrap('   Organization: $org')!)
       ..info('');
 
-    // --- Step 1: Create Flutter project ---
+    // --- Step 1: Create the base Flutter project ---
     final flutterProgress = _logger.progress('Creating Flutter project');
     try {
-      final flutterArgs = [
-        'create',
-        '--org',
-        org,
-        '--project-name',
-        projectName,
-        '--description',
-        description,
-        if (skipGit) '--no-pub',
-        projectPath,
-      ];
-
       final result = await Process.run(
         'flutter',
-        flutterArgs,
+        [
+          'create',
+          '--org',
+          config.org,
+          '--project-name',
+          config.projectName,
+          '--description',
+          config.description,
+          // The generated pubspec replaces Flutter's, so resolving twice
+          // would be wasted time.
+          '--no-pub',
+          config.projectPath,
+        ],
         runInShell: true,
       );
 
@@ -124,9 +224,8 @@ class CreateCommand extends Command<int> {
         _logger.err('${result.stderr}');
         return ExitCode.software.code;
       }
-
       flutterProgress.complete('Flutter project created');
-    } catch (e) {
+    } catch (_) {
       flutterProgress.fail('Flutter not found in PATH');
       _logger.err(
         'Please ensure Flutter is installed and available in your PATH.',
@@ -134,71 +233,161 @@ class CreateCommand extends Command<int> {
       return ExitCode.unavailable.code;
     }
 
-    // --- Step 2: Clean default boilerplate ---
+    // --- Step 2: Remove the boilerplate we are about to replace ---
     final cleanProgress = _logger.progress('Cleaning default boilerplate');
     try {
-      final filesToDelete = [
-        p.join(projectPath, 'lib', 'main.dart'),
-        p.join(projectPath, 'test', 'widget_test.dart'),
-      ];
-      for (final filePath in filesToDelete) {
-        final file = File(filePath);
-        if (await file.exists()) {
-          await file.delete();
-        }
+      for (final relative in const [
+        ['lib', 'main.dart'],
+        ['test', 'widget_test.dart'],
+      ]) {
+        final file = File(p.joinAll([config.projectPath, ...relative]));
+        if (await file.exists()) await file.delete();
       }
       cleanProgress.complete('Default boilerplate cleaned');
-    } catch (e) {
-      cleanProgress.fail('Warning: Could not clean boilerplate');
+    } catch (_) {
+      cleanProgress.fail('Warning: could not clean boilerplate');
     }
 
-    // --- Step 3: Generate architecture template ---
-    final generator = ProjectGenerator(
-      projectName: projectName,
-      projectPath: projectPath,
-      org: org,
-      description: description,
+    // --- Step 3: Generate the architecture ---
+    final fileCount = await ProjectGenerator(
+      config: config,
       logger: _logger,
-    );
+    ).generate();
 
-    final fileCount = await generator.generate();
-
-    // --- Step 4: Run pub get ---
-    final pubProgress = _logger.progress('Resolving dependencies');
-    try {
-      final pubResult = await Process.run(
-        'flutter',
-        ['pub', 'get'],
-        workingDirectory: projectPath,
-        runInShell: true,
-      );
-
-      if (pubResult.exitCode == 0) {
-        pubProgress.complete('Dependencies resolved');
-      } else {
-        pubProgress.fail('Could not resolve dependencies');
-        _logger.warn(
-          'Run "flutter pub get" manually in the project directory.',
+    // --- Step 4: Resolve dependencies ---
+    if (config.runPubGet) {
+      final pubProgress = _logger.progress('Resolving dependencies');
+      try {
+        final pubResult = await Process.run(
+          'flutter',
+          ['pub', 'get'],
+          workingDirectory: config.projectPath,
+          runInShell: true,
         );
+        if (pubResult.exitCode == 0) {
+          pubProgress.complete('Dependencies resolved');
+        } else {
+          pubProgress.fail('Could not resolve dependencies');
+          _logger.warn('Run "flutter pub get" manually in the project.');
+        }
+      } catch (_) {
+        pubProgress.fail('Could not resolve dependencies');
       }
-    } catch (e) {
-      pubProgress.fail('Could not resolve dependencies');
     }
 
-    // --- Success summary ---
-    const dollar = '\$';
+    // --- Step 5: Initialize git ---
+    if (config.initGit) {
+      final gitProgress = _logger.progress('Initializing git repository');
+      try {
+        final gitResult = await Process.run(
+          'git',
+          ['init'],
+          workingDirectory: config.projectPath,
+          runInShell: true,
+        );
+        if (gitResult.exitCode == 0) {
+          gitProgress.complete('Git repository initialized');
+        } else {
+          gitProgress.fail('Could not initialize git repository');
+        }
+      } catch (_) {
+        gitProgress.fail('Git not found in PATH');
+      }
+    }
+
+    _printSuccess(config, fileCount);
+    return ExitCode.success.code;
+  }
+
+  // ── Output ──────────────────────────────────────────────────────
+
+  void _printSuccess(ProjectConfig config, int fileCount) {
+    const dollar = r'$';
+    final runCommand = config.hasAddOn('flavors')
+        ? 'flutter run -t lib/main_dev.dart'
+        : 'flutter run';
+
     _logger
       ..info('')
       ..info(lightGreen.wrap('✅ Project created successfully!')!)
       ..info('')
-      ..info('   ${lightCyan.wrap('📁 Location:')} $projectPath')
-      ..info('   ${lightCyan.wrap('📄 Files:')} $fileCount files generated')
+      ..info('   ${lightCyan.wrap('📁 Location:')} ${config.projectPath}')
+      ..info('   ${lightCyan.wrap('📄 Files:')}    $fileCount generated')
+      ..info('   ${lightCyan.wrap('🚏 Opens at:')} /${config.initialRoute}')
       ..info('')
       ..info(lightYellow.wrap('   Next steps:')!)
-      ..info('   ${darkGray.wrap(dollar)} cd $projectName')
-      ..info('   ${darkGray.wrap(dollar)} flutter run')
+      ..info('   ${darkGray.wrap(dollar)} cd ${config.projectName}')
+      ..info(
+        '   ${darkGray.wrap(dollar)} '
+        '${config.runPubGet ? '' : 'flutter pub get && '}$runCommand',
+      )
       ..info('');
+  }
 
-    return ExitCode.success.code;
+  void _printCatalog() {
+    _logger
+      ..info('')
+      ..info(lightCyan.wrap('Presets')!);
+    for (final preset in Catalog.presets) {
+      _logger.info(
+        '  ${preset.id.padRight(18)}${darkGray.wrap(preset.description)}',
+      );
+    }
+
+    _logger
+      ..info('')
+      ..info(lightCyan.wrap('Features  (--features)')!);
+    var group = '';
+    for (final feature in Catalog.features) {
+      if (feature.group != group) {
+        group = feature.group;
+        _logger.info('  ${lightYellow.wrap(group)}');
+      }
+      _logger.info(
+        '    ${feature.id.padRight(18)}${darkGray.wrap(feature.description)}',
+      );
+    }
+
+    _logger
+      ..info('')
+      ..info(lightCyan.wrap('Add-ons  (--add-ons)')!);
+    for (final addOn in Catalog.addOns) {
+      _logger.info(
+        '    ${addOn.id.padRight(18)}${darkGray.wrap(addOn.description)}',
+      );
+    }
+    _logger.info('');
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────
+
+  /// Parses a comma-separated id list.
+  ///
+  /// Returns `null` (after logging) when an id is unknown, so the caller can
+  /// exit with a usage error instead of silently generating the wrong thing.
+  Set<String>? _parseIds(
+    String raw, {
+    required Set<String> known,
+    required String label,
+  }) {
+    final trimmed = raw.trim().toLowerCase();
+    if (trimmed == 'all') return known;
+    if (trimmed == 'none') return <String>{};
+
+    final ids = trimmed
+        .split(',')
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final unknown = ids.difference(known);
+    if (unknown.isNotEmpty) {
+      _logger
+        ..err('Unknown $label id: ${unknown.join(', ')}')
+        ..info('Run "flutter-arch create --list" to see valid ids.');
+      return null;
+    }
+
+    return ids;
   }
 }
