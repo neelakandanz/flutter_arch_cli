@@ -10,13 +10,23 @@ Pick a preset or hand-pick your screens. The routing files, `pubspec.yaml`, and
 navigation drawer are all generated from that selection, so you never start by
 deleting code you didn't want.
 
+Then keep using it: `add feature` scaffolds new screens and wires their routes
+in for you.
+
 ## Installation
 
 ```bash
 dart pub global activate flutter_archx
 ```
 
-## Usage
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `flutter-arch create` | Scaffold a new project (interactive by default) |
+| `flutter-arch add feature <name>` | Add a screen to an existing project and register its route |
+
+## `create`
 
 ### Interactive (recommended)
 
@@ -133,6 +143,54 @@ picking `main_shell` pulls in `home`.
 | `tests` | Validator, repository, and mocktail-based controller tests |
 | `ci` | GitHub Actions running format, analyze, and test |
 | `docs` | `README.md` and `docs/ARCHITECTURE.md` for the generated project |
+
+## `add feature`
+
+Adding a screen normally means creating five files **and** hand-editing
+`app_routes.dart` and `app_pages.dart`. This does all of it:
+
+```bash
+cd my_app
+flutter-arch add feature reports
+```
+
+```
+🧩 Adding feature "reports" to my_app
+
+✓ lib/features/reports (5 files)
+✓ Route /reports registered in app_routes.dart and app_pages.dart
+
+   Navigate to it with:
+   Get.toNamed(AppRoutes.reports);
+```
+
+What it creates and edits:
+
+```
+lib/features/reports/
+├── bindings/reports_binding.dart      created
+├── controllers/reports_controller.dart created
+├── views/reports_view.dart             created
+├── models/                             created
+└── widgets/                            created
+
+lib/app/routes/app_routes.dart          + static const String reports = '/reports';
+lib/app/routes/app_pages.dart           + imports and the GetPage entry
+```
+
+Names are normalised for you — `flutter-arch add feature "Audit Log"` produces
+the folder `audit_log`, the route `/audit-log`, and the class `AuditLogView`.
+
+Imports are inserted in alphabetical order so `directives_ordering` stays quiet.
+If the routing files have been restructured and the anchors can't be found,
+they are left untouched and the exact snippet to paste is printed instead.
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--no-route` | Create the files only, skip route registration | (route is registered) |
+| `--path` | Route path to register, e.g. `--path /admin/reports` | `/<feature-name>` |
 
 ## Generated architecture
 

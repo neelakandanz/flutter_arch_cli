@@ -8,6 +8,12 @@
   now walks through project name, organization, description, preset, features,
   add-ons, and extras, then shows a summary and asks for confirmation before
   writing anything.
+- **`flutter-arch add feature <name>`.** Scaffolds a feature module inside an
+  existing project (binding, controller, view, models, widgets) and registers
+  its route in `app_routes.dart` and `app_pages.dart` — the two files you would
+  otherwise edit by hand for every new screen. `--no-route` skips registration,
+  `--path` overrides the route path. If the routing files can't be patched they
+  are left untouched and the snippet to paste is printed.
 - **Template presets** — `minimal`, `starter`, `enterprise`, and `custom`
   (`--preset`).
 - **Selectable features** (`--features`): splash, onboarding, login, register,
