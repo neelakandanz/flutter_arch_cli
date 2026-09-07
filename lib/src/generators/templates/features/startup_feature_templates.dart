@@ -53,7 +53,11 @@ import '../controllers/splash_controller.dart';
 class SplashBinding extends Bindings {
   @override
   void dependencies() {
-    Get.lazyPut<SplashController>(SplashController.new);
+    // Eager, not lazy: SplashView is a static branded screen that never reads
+    // `controller`, so a lazy registration would never be resolved and the
+    // controller's onReady() -- which routes the app away from the splash --
+    // would never fire.
+    Get.put<SplashController>(SplashController());
   }
 }
 ''',

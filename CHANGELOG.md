@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.1
+
+### Fixed
+
+- Generated projects were stuck on the splash screen. `SplashBinding` registered
+  `SplashController` with `Get.lazyPut`, but `SplashView` is a static branded
+  screen that never touches `controller`, so the controller was never
+  instantiated and the `onReady()` that routes the app onward never ran. It is
+  now registered eagerly with `Get.put`.
+
 ## 2.0.0
 
 ### Added
