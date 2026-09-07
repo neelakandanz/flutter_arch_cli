@@ -103,30 +103,32 @@ class SplashView extends GetView<SplashController> {
             Container(
               padding: const EdgeInsets.all(AppDimensions.spacingXl),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
+                color: theme.colorScheme.onPrimary.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(AppDimensions.radiusXxl),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.flutter_dash,
                 size: AppDimensions.iconXl,
-                color: Colors.white,
+                color: theme.colorScheme.onPrimary,
               ),
             ),
             const SizedBox(height: AppDimensions.spacingXl),
             Text(
               '${StringUtils.toTitleCase(config.projectName)}',
               style: theme.textTheme.headlineSmall?.copyWith(
-                color: Colors.white,
+                color: theme.colorScheme.onPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: AppDimensions.spacing3xl),
-            const SizedBox(
+            SizedBox(
               height: 24,
               width: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  theme.colorScheme.onPrimary,
+                ),
               ),
             ),
           ],

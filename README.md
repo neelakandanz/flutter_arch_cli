@@ -6,9 +6,9 @@
 A CLI that scaffolds **production-ready Flutter projects** with clean
 architecture — and asks you what you actually need first.
 
-Pick a preset or hand-pick your screens. The routing files, `pubspec.yaml`, and
-navigation drawer are all generated from that selection, so you never start by
-deleting code you didn't want.
+Pick a preset or hand-pick your screens, then pick a theme color. The routing
+files, `pubspec.yaml`, navigation drawer, and theme are all generated from that
+selection, so you never start by deleting code you didn't want.
 
 Then keep using it: `add feature` scaffolds new screens and wires their routes
 in for you.
@@ -55,7 +55,15 @@ Walks you through seven steps and shows a summary before writing anything:
 
 ▸ Step 5 — Features        (Custom only — space to toggle, Enter to confirm)
 ▸ Step 6 — Add-ons         (Custom only)
-▸ Step 7 — Extras          git init? pub get?
+
+▸ Step 7 — Theme color
+? Which theme color should the app use?
+❯ ◉  Monochrome   #111111   Black and white on a pure white background
+  ◯  Blue         #2563eb   Blue with a violet secondary
+  ◯  Indigo       #4f46e5   Deep indigo
+  ◯  Custom…                Enter your own hex code
+
+▸ Step 8 — Extras          git init? pub get?
 
 ── Summary ─────────────────────────────
   Project       my_app
@@ -64,12 +72,14 @@ Walks you through seven steps and shows a summary before writing anything:
   Initial route /splash
   Features (8)  Splash Screen, Onboarding Slides, Login, ...
   Add-ons (3)   Theme Switcher, Offline Banner, Project Documentation
+  Theme color   Monochrome (#111111)
 ────────────────────────────────────────
 ? Create this project? (Y/n)
 ```
 
-Your organization is remembered in `~/.flutter_archx.json` and pre-fills the
-prompt next time. Unattended runs ignore it and stay deterministic.
+Your organization and theme color are remembered in `~/.flutter_archx.json` and
+pre-fill the prompts next time. Unattended runs ignore them and stay
+deterministic.
 
 ### Non-interactive
 
@@ -85,6 +95,10 @@ flutter-arch create my_app --preset enterprise --org com.mycompany --yes
 # Exactly the screens you want
 flutter-arch create my_app --features splash,login,home --add-ons theme_switcher --yes
 
+# Your brand color instead of the default black and white
+flutter-arch create my_app --color teal --yes
+flutter-arch create my_app --color "#0f766e" --yes
+
 # See every valid id
 flutter-arch create --list
 ```
@@ -98,7 +112,8 @@ flutter-arch create --list
 | `--preset`, `-p` | `minimal`, `starter`, `enterprise`, `custom` | `starter` |
 | `--features`, `-f` | Comma-separated feature ids, or `all` | from preset |
 | `--add-ons`, `-a` | Comma-separated add-on ids, `all`, or `none` | from preset |
-| `--list` | Print every preset, feature, and add-on, then exit | — |
+| `--color`, `-c` | Palette name or hex code (see [Theme colors](#theme-colors)) | `mono` |
+| `--list` | Print every preset, feature, add-on, and theme color, then exit | — |
 | `--yes`, `-y` | Skip all prompts | `false` |
 | `--no-git` | Skip `git init` | (git runs) |
 | `--no-pub-get` | Skip `flutter pub get` | (pub get runs) |
@@ -143,6 +158,32 @@ picking `main_shell` pulls in `home`.
 | `tests` | Validator, repository, and mocktail-based controller tests |
 | `ci` | GitHub Actions running format, analyze, and test |
 | `docs` | `README.md` and `docs/ARCHITECTURE.md` for the generated project |
+
+## Theme colors
+
+`--color` sets the palette written into `lib/app/theme/app_colors.dart`. The
+default is `mono` — black on a pure white background, inverting to white on
+near-black in dark mode.
+
+| Id | Primary | Look |
+| --- | --- | --- |
+| `mono` | `#111111` | Black and white on a pure white background (default) |
+| `blue` | `#2563eb` | Blue with a violet secondary (the pre-2.1 default) |
+| `indigo` | `#4f46e5` | Deep indigo |
+| `teal` | `#0d9488` | Calm blue-green |
+| `green` | `#16a34a` | Fresh green |
+| `purple` | `#7c3aed` | Vivid violet |
+| `orange` | `#ea580c` | Warm orange |
+| `red` | `#dc2626` | Bold red |
+
+Any hex code works too — `--color "#0f766e"`, `--color 0f766e`, or the
+shorthand `--color "#4af"`. Tints, shades, the 50–900 swatch, a hue-rotated
+secondary, and readable button foregrounds are all derived from it.
+
+Only the brand colors change. `success`, `warning`, `error`, and `info` stay
+colorful in every palette, because a red error reads faster than a
+brand-tinted one. Everything lands in plain `Color` constants, so editing the
+palette by hand afterwards stays a one-file job.
 
 ## `add feature`
 

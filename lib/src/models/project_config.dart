@@ -1,6 +1,7 @@
 import '../config/catalog.dart';
 import 'add_on.dart';
 import 'feature.dart';
+import 'theme_palette.dart';
 
 /// The fully resolved answer set for a `create` run.
 ///
@@ -17,6 +18,7 @@ class ProjectConfig {
     required Set<String> addOnIds,
     required this.initGit,
     required this.runPubGet,
+    this.palette = ThemePalette.mono,
   })  : featureIds = resolveDependencies(featureIds),
         addOnIds = Set<String>.unmodifiable(addOnIds);
 
@@ -33,6 +35,9 @@ class ProjectConfig {
 
   final bool initGit;
   final bool runPubGet;
+
+  /// The color scheme written into `app/theme/app_colors.dart`.
+  final ThemePalette palette;
 
   /// Expands [selected] to include every transitive `dependsOn` entry.
   ///

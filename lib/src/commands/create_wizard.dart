@@ -8,6 +8,7 @@ import '../config/cli_defaults.dart';
 import '../models/add_on.dart';
 import '../models/feature.dart';
 import '../models/project_config.dart';
+import '../models/theme_palette.dart';
 import '../utils/string_utils.dart';
 
 /// Step-by-step interactive configuration for `flutter-arch create`.
@@ -32,6 +33,7 @@ class CreateWizard {
     String? presetId,
     Set<String>? featureIds,
     Set<String>? addOnIds,
+    ThemePalette? palette,
     bool? initGit,
     bool? runPubGet,
   }) {
@@ -92,11 +94,19 @@ class CreateWizard {
             ? _promptAddOns(preset.addOnIds)
             : preset.addOnIds);
 
-    // --- Step 7: Extras ---
+    // --- Step 7: Theme color ---
+    final resolvedPalette = palette ??
+        (interactive
+            ? _promptPalette(
+                ThemePalette.parse(defaults.color ?? '') ?? ThemePalette.mono,
+              )
+            : ThemePalette.mono);
+
+    // --- Step 8: Extras ---
     var resolvedGit = initGit;
     var resolvedPubGet = runPubGet;
     if (interactive && (resolvedGit == null || resolvedPubGet == null)) {
-      _stepHeader(7, 'Extras');
+      _stepHeader(8, 'Extras');
       resolvedGit ??= _logger.confirm(
         'Initialize a git repository?',
         defaultValue: true,
@@ -115,6 +125,7 @@ class CreateWizard {
       description: resolvedDescription,
       featureIds: selectedFeatures,
       addOnIds: selectedAddOns,
+      palette: resolvedPalette,
       initGit: resolvedGit ?? true,
       runPubGet: resolvedPubGet ?? true,
     );
@@ -134,7 +145,11 @@ class CreateWizard {
         return null;
       }
 
-      CliDefaults(org: resolvedOrg, preset: preset.id).save();
+      CliDefaults(
+        org: resolvedOrg,
+        preset: preset.id,
+        color: resolvedPalette.id,
+      ).save();
     }
 
     return config;
@@ -263,6 +278,48 @@ class CreateWizard {
     return selected.map((a) => a.id).toSet();
   }
 
+  /// Asks for a theme color, offering a custom hex as the last choice.
+  ThemePalette _promptPalette(ThemePalette fallback) {
+    _stepHeader(7, 'Theme color');
+
+    const customLabel = 'Custom…';
+    final choices = [...ThemePalette.all.map((p) => p.title), customLabel];
+
+    final choice = _logger.chooseOne<String>(
+      'Which theme color should the app use?',
+      choices: choices,
+      defaultValue: fallback.title,
+      display: (title) {
+        if (title == customLabel) {
+          return '${title.padRight(13)}'
+              '${darkGray.wrap('Enter your own hex code')}';
+        }
+        final palette = ThemePalette.all.firstWhere((p) => p.title == title);
+        return '${palette.title.padRight(13)}${palette.hex.padRight(10)}'
+            '${darkGray.wrap(palette.description)}';
+      },
+    );
+
+    if (choice != customLabel) {
+      _logger.info('');
+      return ThemePalette.all.firstWhere((p) => p.title == choice);
+    }
+
+    while (true) {
+      final input = _logger.prompt(
+        'Hex color (e.g. #0f766e):',
+        defaultValue: fallback.hex,
+      );
+      final seed = ThemePalette.tryParseHex(input);
+      if (seed == null) {
+        _logger.err('  Not a hex color. Try something like "#0f766e".');
+        continue;
+      }
+      _logger.info('');
+      return ThemePalette.fromSeed(seed: seed);
+    }
+  }
+
   // ── Output helpers ──────────────────────────────────────────────
 
   void _stepHeader(int step, String title) {
@@ -290,6 +347,8 @@ class CreateWizard {
           '${featureTitles.isEmpty ? '—' : featureTitles.join(', ')}')
       ..info('  Add-ons (${addOnTitles.length})   '
           '${addOnTitles.isEmpty ? '—' : addOnTitles.join(', ')}')
+      ..info('  Theme color   ${config.palette.title} '
+          '(${config.palette.hex})')
       ..info('  Git init      ${config.initGit ? 'yes' : 'no'}')
       ..info('  pub get       ${config.runPubGet ? 'yes' : 'no'}')
       ..info(lightYellow.wrap('────────────────────────────────────────')!)

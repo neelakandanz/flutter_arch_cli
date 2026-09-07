@@ -46,13 +46,18 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // The filled variant spins on top of the primary color, the outlined one
+    // on the scaffold.
+    final spinnerColor = isOutlined ? scheme.primary : scheme.onPrimary;
+
     final child = isLoading
-        ? const SizedBox(
+        ? SizedBox(
             height: 20,
             width: 20,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
             ),
           )
         : Row(
@@ -299,13 +304,13 @@ class AppDrawer extends StatelessWidget {
                 Text(
                   'User Name',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
+                    color: theme.colorScheme.onPrimary,
                   ),
                 ),
                 Text(
                   'user@example.com',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.white70,
+                    color: theme.colorScheme.onPrimary.withValues(alpha: 0.7),
                   ),
                 ),
               ],

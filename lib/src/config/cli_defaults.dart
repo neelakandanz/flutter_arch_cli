@@ -6,13 +6,14 @@ import 'package:path/path.dart' as p;
 /// Remembered answers from the previous `create` run.
 ///
 /// Stored as JSON in `~/.flutter_archx.json` so repeat users are not retyping
-/// the same organization and preset every day — the wizard offers last run's
-/// values as the defaults.
+/// the same organization, preset, and theme color every day — the wizard
+/// offers last run's values as the defaults.
 class CliDefaults {
-  const CliDefaults({this.org, this.preset});
+  const CliDefaults({this.org, this.preset, this.color});
 
   final String? org;
   final String? preset;
+  final String? color;
 
   static const _fileName = '.flutter_archx.json';
 
@@ -41,6 +42,7 @@ class CliDefaults {
       return CliDefaults(
         org: decoded['org'] as String?,
         preset: decoded['preset'] as String?,
+        color: decoded['color'] as String?,
       );
     } catch (_) {
       return const CliDefaults();
@@ -58,6 +60,7 @@ class CliDefaults {
         const JsonEncoder.withIndent('  ').convert({
           if (org != null) 'org': org,
           if (preset != null) 'preset': preset,
+          if (color != null) 'color': color,
         }),
       );
     } catch (_) {

@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- **`--color` / `-c`.** Sets the palette written into the generated
+  `lib/app/theme/app_colors.dart`. Takes a name — `mono`, `blue`, `indigo`,
+  `teal`, `green`, `purple`, `orange`, `red` — or any hex code
+  (`--color "#0f766e"`, `--color 0f766e`, `--color "#4af"`). From a hex seed
+  the tints, shades, 50–900 swatch, hue-rotated secondary, and readable button
+  foregrounds are all derived. The wizard asks for it as step 7, with a
+  `Custom…` choice for typing a hex code, and remembers the answer in
+  `~/.flutter_archx.json`. `create --list` now prints the palettes too.
+- `AppColors.onPrimary`, `AppColors.primaryDarkMode`, and
+  `AppColors.onPrimaryDarkMode` in generated projects, wired into both themes'
+  `ColorScheme` and button styles. The dark theme no longer reuses a brand
+  color that a dark palette would make invisible against a dark scaffold.
+
+### Changed
+
+- **The default theme is now monochrome: black on a pure white background**
+  (`#ffffff` scaffold and surfaces, `#111111` primary and body text,
+  `#e5e5e5` borders), inverting to white on near-black in dark mode. Pass
+  `--color blue` for the palette 2.0.x generated. Colored palettes keep the
+  slate neutrals.
+- Splash screen, drawer header, and `AppButton`'s loading spinner take their
+  foreground from `colorScheme.onPrimary` instead of hardcoded `Colors.white`,
+  so a light brand color stays readable.
+- `success`, `warning`, `error`, and `info` are deliberately unchanged by the
+  palette — a red error reads faster than a brand-tinted one.
+
 ## 2.0.1
 
 ### Fixed

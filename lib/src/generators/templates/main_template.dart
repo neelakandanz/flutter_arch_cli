@@ -1,4 +1,5 @@
 import '../../models/project_config.dart';
+import '../../models/theme_palette.dart';
 import '../../utils/string_utils.dart';
 
 /// Generates the entry point and the `app/` layer.
@@ -21,7 +22,7 @@ class MainTemplate {
       'lib/app/config/environment.dart': _environment(),
       'lib/app/config/flavor.dart': _flavor(),
       'lib/app/theme/app_theme.dart': _appTheme(),
-      'lib/app/theme/app_colors.dart': _appColors(),
+      'lib/app/theme/app_colors.dart': _appColors(config),
       'lib/app/theme/app_text_styles.dart': _appTextStyles(),
       'lib/app/theme/app_dimensions.dart': _appDimensions(),
     };
@@ -382,6 +383,7 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.backgroundLight,
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
+        onPrimary: AppColors.onPrimary,
         secondary: AppColors.secondary,
         surface: AppColors.surfaceLight,
         error: AppColors.error,
@@ -398,7 +400,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onPrimary,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -442,10 +444,11 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       primarySwatch: AppColors.primarySwatch,
-      primaryColor: AppColors.primary,
+      primaryColor: AppColors.primaryDarkMode,
       scaffoldBackgroundColor: AppColors.backgroundDark,
       colorScheme: const ColorScheme.dark(
-        primary: AppColors.primary,
+        primary: AppColors.primaryDarkMode,
+        onPrimary: AppColors.onPrimaryDarkMode,
         secondary: AppColors.secondary,
         surface: AppColors.surfaceDark,
         error: AppColors.error,
@@ -461,8 +464,8 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.primaryDarkMode,
+          foregroundColor: AppColors.onPrimaryDarkMode,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -484,7 +487,10 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+          borderSide: const BorderSide(
+            color: AppColors.primaryDarkMode,
+            width: 2,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -502,71 +508,85 @@ class AppTheme {
 }
 ''';
 
-  static String _appColors() => '''
+  static String _appColors(ProjectConfig config) {
+    final palette = config.palette;
+    final neutrals = palette.neutrals;
+
+    String color(int argb) => 'Color(${ThemePalette.literalOf(argb)})';
+    final swatch = palette.swatch.entries
+        .map((entry) => '      ${entry.key}: ${color(entry.value)},')
+        .join('\n');
+
+    return '''
 import 'package:flutter/material.dart';
 
 /// Application color constants.
 ///
 /// Centralized color definitions for consistent theming.
+/// Generated from the "${palette.id}" palette (${palette.hex}).
 /// Modify these values to match your brand guidelines.
 class AppColors {
   AppColors._();
 
   // --- Primary Palette ---
-  static const Color primary = Color(0xFF2563EB);
-  static const Color primaryLight = Color(0xFF60A5FA);
-  static const Color primaryDark = Color(0xFF1D4ED8);
+  static const Color primary = ${color(palette.primary)};
+  static const Color primaryLight = ${color(palette.primaryLight)};
+  static const Color primaryDark = ${color(palette.primaryDark)};
+
+  /// Foreground for content sitting on top of [primary].
+  static const Color onPrimary = ${color(palette.onPrimary)};
+
+  /// Brand color for the dark theme, and its foreground.
+  ///
+  /// A dark brand color would vanish against a dark scaffold, so the dark
+  /// theme uses these instead of [primary]/[onPrimary].
+  static const Color primaryDarkMode = ${color(palette.primaryDarkMode)};
+  static const Color onPrimaryDarkMode = ${color(palette.onPrimaryDarkMode)};
 
   static const MaterialColor primarySwatch = MaterialColor(
-    0xFF2563EB,
+    ${ThemePalette.literalOf(palette.primary)},
     <int, Color>{
-      50: Color(0xFFEFF6FF),
-      100: Color(0xFFDBEAFE),
-      200: Color(0xFFBFDBFE),
-      300: Color(0xFF93C5FD),
-      400: Color(0xFF60A5FA),
-      500: Color(0xFF3B82F6),
-      600: Color(0xFF2563EB),
-      700: Color(0xFF1D4ED8),
-      800: Color(0xFF1E40AF),
-      900: Color(0xFF1E3A8A),
+$swatch
     },
   );
 
   // --- Secondary Palette ---
-  static const Color secondary = Color(0xFF7C3AED);
-  static const Color secondaryLight = Color(0xFFA78BFA);
-  static const Color secondaryDark = Color(0xFF5B21B6);
+  static const Color secondary = ${color(palette.secondary)};
+  static const Color secondaryLight = ${color(palette.secondaryLight)};
+  static const Color secondaryDark = ${color(palette.secondaryDark)};
 
   // --- Semantic Colors ---
+  // Deliberately kept colorful in every palette: a red error and a green
+  // success are read faster than any brand-tinted equivalent.
   static const Color success = Color(0xFF10B981);
   static const Color warning = Color(0xFFF59E0B);
   static const Color error = Color(0xFFEF4444);
   static const Color info = Color(0xFF3B82F6);
 
   // --- Background ---
-  static const Color backgroundLight = Color(0xFFF8FAFC);
-  static const Color backgroundDark = Color(0xFF0F172A);
+  static const Color backgroundLight = ${color(neutrals.backgroundLight)};
+  static const Color backgroundDark = ${color(neutrals.backgroundDark)};
 
   // --- Surface ---
-  static const Color surfaceLight = Color(0xFFFFFFFF);
-  static const Color surfaceDark = Color(0xFF1E293B);
+  static const Color surfaceLight = ${color(neutrals.surfaceLight)};
+  static const Color surfaceDark = ${color(neutrals.surfaceDark)};
 
   // --- Text ---
-  static const Color textPrimaryLight = Color(0xFF0F172A);
-  static const Color textSecondaryLight = Color(0xFF64748B);
-  static const Color textPrimaryDark = Color(0xFFF1F5F9);
-  static const Color textSecondaryDark = Color(0xFF94A3B8);
+  static const Color textPrimaryLight = ${color(neutrals.textPrimaryLight)};
+  static const Color textSecondaryLight = ${color(neutrals.textSecondaryLight)};
+  static const Color textPrimaryDark = ${color(neutrals.textPrimaryDark)};
+  static const Color textSecondaryDark = ${color(neutrals.textSecondaryDark)};
 
   // --- Border ---
-  static const Color borderLight = Color(0xFFE2E8F0);
-  static const Color borderDark = Color(0xFF334155);
+  static const Color borderLight = ${color(neutrals.borderLight)};
+  static const Color borderDark = ${color(neutrals.borderDark)};
 
   // --- Shimmer ---
-  static const Color shimmerBase = Color(0xFFE2E8F0);
-  static const Color shimmerHighlight = Color(0xFFF1F5F9);
+  static const Color shimmerBase = ${color(neutrals.shimmerBase)};
+  static const Color shimmerHighlight = ${color(neutrals.shimmerHighlight)};
 }
 ''';
+  }
 
   static String _appTextStyles() => '''
 import 'package:flutter/material.dart';

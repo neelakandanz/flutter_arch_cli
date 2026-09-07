@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../config/catalog.dart';
 import '../generators/project_generator.dart';
 import '../models/project_config.dart';
+import '../models/theme_palette.dart';
 import '../utils/string_utils.dart';
 import 'create_wizard.dart';
 
@@ -54,10 +55,17 @@ class CreateCommand extends Command<int> {
         help: 'Comma-separated add-on ids, "all", or "none". '
             'Overrides the preset. See --list.',
       )
+      ..addOption(
+        'color',
+        abbr: 'c',
+        help: 'Theme color: a palette name (${_paletteNames()}) '
+            'or a hex code such as "#2563eb". Defaults to mono.',
+      )
       ..addFlag(
         'list',
         negatable: false,
-        help: 'List every available preset, feature, and add-on, then exit.',
+        help: 'List every available preset, feature, add-on, and theme '
+            'color, then exit.',
       )
       ..addFlag(
         'yes',
@@ -158,6 +166,18 @@ class CreateCommand extends Command<int> {
       if (addOnIds == null) return ExitCode.usage.code;
     }
 
+    ThemePalette? palette;
+    if (results['color'] != null) {
+      palette = ThemePalette.parse(results['color'] as String);
+      if (palette == null) {
+        _logger
+          ..err('Unknown color "${results['color']}".')
+          ..info('Use a palette name (${_paletteNames()}) '
+              'or a hex code such as "#2563eb".');
+        return ExitCode.usage.code;
+      }
+    }
+
     final config = CreateWizard(logger: _logger).run(
       interactive: interactive,
       projectName: projectName,
@@ -168,6 +188,7 @@ class CreateCommand extends Command<int> {
       presetId: results['preset'] as String?,
       featureIds: featureIds,
       addOnIds: addOnIds,
+      palette: palette,
       initGit: results.wasParsed('git') ? results['git'] as bool : null,
       runPubGet:
           results.wasParsed('pub-get') ? results['pub-get'] as bool : null,
@@ -314,6 +335,8 @@ class CreateCommand extends Command<int> {
       ..info('   ${lightCyan.wrap('📁 Location:')} ${config.projectPath}')
       ..info('   ${lightCyan.wrap('📄 Files:')}    $fileCount generated')
       ..info('   ${lightCyan.wrap('🚏 Opens at:')} /${config.initialRoute}')
+      ..info('   ${lightCyan.wrap('🎨 Theme:')}    '
+          '${config.palette.title} (${config.palette.hex})')
       ..info('')
       ..info(lightYellow.wrap('   Next steps:')!)
       ..info('   ${darkGray.wrap(dollar)} cd ${config.projectName}')
@@ -356,8 +379,26 @@ class CreateCommand extends Command<int> {
         '    ${addOn.id.padRight(18)}${darkGray.wrap(addOn.description)}',
       );
     }
-    _logger.info('');
+
+    _logger
+      ..info('')
+      ..info(lightCyan.wrap('Theme colors  (--color)')!);
+    for (final palette in ThemePalette.all) {
+      _logger.info(
+        '    ${palette.id.padRight(18)}${palette.hex.padRight(10)}'
+        '${darkGray.wrap(palette.description)}',
+      );
+    }
+    _logger
+      ..info(
+        darkGray.wrap('    Any hex code also works, e.g. --color "#0f766e".')!,
+      )
+      ..info('');
   }
+
+  /// Comma-separated palette ids, for help text and error messages.
+  static String _paletteNames() =>
+      ThemePalette.all.map((palette) => palette.id).join(', ');
 
   // ── Helpers ─────────────────────────────────────────────────────
 
