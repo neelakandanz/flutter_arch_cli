@@ -3,7 +3,7 @@ description: >-
   A production-ready CLI tool to scaffold enterprise-grade Flutter projects
   with a scalable, clean architecture template featuring GetX state management,
   Dio networking, secure storage, and modular feature-based structure.
-version: 2.1.0
+version: 2.2.0
 homepage: https://github.com/neelakandanz/flutter_archx
 repository: https://github.com/neelakandanz/flutter_archx
 issue_tracker: https://github.com/neelakandanz/flutter_archx/issues

@@ -1,6 +1,7 @@
 import '../config/catalog.dart';
 import 'add_on.dart';
 import 'feature.dart';
+import 'storage_backend.dart';
 import 'theme_palette.dart';
 
 /// The fully resolved answer set for a `create` run.
@@ -19,6 +20,7 @@ class ProjectConfig {
     required this.initGit,
     required this.runPubGet,
     this.palette = ThemePalette.mono,
+    this.storage = StorageBackend.fallback,
   })  : featureIds = resolveDependencies(featureIds),
         addOnIds = Set<String>.unmodifiable(addOnIds);
 
@@ -38,6 +40,9 @@ class ProjectConfig {
 
   /// The color scheme written into `app/theme/app_colors.dart`.
   final ThemePalette palette;
+
+  /// The package behind the generated `LocalStorage` wrapper.
+  final StorageBackend storage;
 
   /// Expands [selected] to include every transitive `dependsOn` entry.
   ///

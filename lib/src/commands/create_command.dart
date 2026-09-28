@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../config/catalog.dart';
 import '../generators/project_generator.dart';
 import '../models/project_config.dart';
+import '../models/storage_backend.dart';
 import '../models/theme_palette.dart';
 import '../utils/string_utils.dart';
 import 'create_wizard.dart';
@@ -60,6 +61,17 @@ class CreateCommand extends Command<int> {
         abbr: 'c',
         help: 'Theme color: a palette name (${_paletteNames()}) '
             'or a hex code such as "#2563eb". Defaults to mono.',
+      )
+      ..addOption(
+        'storage',
+        abbr: 's',
+        help: 'Package behind the generated LocalStorage wrapper. '
+            'Defaults to ${StorageBackend.fallback.id}.',
+        allowed: StorageBackend.values.map((backend) => backend.id),
+        allowedHelp: {
+          for (final backend in StorageBackend.values)
+            backend.id: backend.description,
+        },
       )
       ..addFlag(
         'list',
@@ -189,6 +201,9 @@ class CreateCommand extends Command<int> {
       featureIds: featureIds,
       addOnIds: addOnIds,
       palette: palette,
+      storage: results['storage'] == null
+          ? null
+          : StorageBackend.parse(results['storage'] as String),
       initGit: results.wasParsed('git') ? results['git'] as bool : null,
       runPubGet:
           results.wasParsed('pub-get') ? results['pub-get'] as bool : null,
@@ -337,6 +352,7 @@ class CreateCommand extends Command<int> {
       ..info('   ${lightCyan.wrap('🚏 Opens at:')} /${config.initialRoute}')
       ..info('   ${lightCyan.wrap('🎨 Theme:')}    '
           '${config.palette.title} (${config.palette.hex})')
+      ..info('   ${lightCyan.wrap('💾 Storage:')}  ${config.storage.title}')
       ..info('')
       ..info(lightYellow.wrap('   Next steps:')!)
       ..info('   ${darkGray.wrap(dollar)} cd ${config.projectName}')
@@ -393,7 +409,14 @@ class CreateCommand extends Command<int> {
       ..info(
         darkGray.wrap('    Any hex code also works, e.g. --color "#0f766e".')!,
       )
-      ..info('');
+      ..info('')
+      ..info(lightCyan.wrap('Local storage  (--storage)')!);
+    for (final backend in StorageBackend.values) {
+      _logger.info(
+        '    ${backend.id.padRight(18)}${darkGray.wrap(backend.description)}',
+      );
+    }
+    _logger.info('');
   }
 
   /// Comma-separated palette ids, for help text and error messages.

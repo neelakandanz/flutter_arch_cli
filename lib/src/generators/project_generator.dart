@@ -47,7 +47,10 @@ class ProjectGenerator {
 
     totalFiles += await _generateLayer(
       name: 'Core layer (network, storage, services, utils)',
-      files: CoreTemplates.generate(projectName: config.projectName),
+      files: CoreTemplates.generate(
+        projectName: config.projectName,
+        storage: config.storage,
+      ),
     );
 
     totalFiles += await _generateLayer(

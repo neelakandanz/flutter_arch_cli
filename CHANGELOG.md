@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+
+- **`--storage` / `-s`.** Chooses the package behind the generated
+  `LocalStorage` wrapper: `hive_ce` (default), `drift`, or `sqflite`. The
+  wizard asks for it as step 8 (extras move to step 9) and remembers the
+  answer in `~/.flutter_archx.json`. `create --list` prints the backends too.
+- `LocalStorage.init()` in generated projects, awaited by `bootstrap()`
+  before the first frame. The Drift and sqflite variants also expose
+  `LocalStorage.database` for adding your own tables.
+
+### Changed
+
+- **Generated projects no longer depend on `get_storage`.** They use Hive CE
+  by default. The `LocalStorage` API (`read`, `write`, `remove`, `clearAll`,
+  `hasKey`) is identical for every backend, so no other generated file
+  changes. The SQL backends load their key-value table into memory in
+  `init()`, which keeps `read` and `hasKey` synchronous.
+- The Drift variant uses a hand-written schema, so the project compiles
+  without running `build_runner` first.
+
 ## 2.1.0
 
 ### Added

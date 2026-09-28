@@ -8,6 +8,7 @@ import '../config/cli_defaults.dart';
 import '../models/add_on.dart';
 import '../models/feature.dart';
 import '../models/project_config.dart';
+import '../models/storage_backend.dart';
 import '../models/theme_palette.dart';
 import '../utils/string_utils.dart';
 
@@ -34,6 +35,7 @@ class CreateWizard {
     Set<String>? featureIds,
     Set<String>? addOnIds,
     ThemePalette? palette,
+    StorageBackend? storage,
     bool? initGit,
     bool? runPubGet,
   }) {
@@ -102,11 +104,20 @@ class CreateWizard {
               )
             : ThemePalette.mono);
 
-    // --- Step 8: Extras ---
+    // --- Step 8: Local storage ---
+    final resolvedStorage = storage ??
+        (interactive
+            ? _promptStorage(
+                StorageBackend.parse(defaults.storage ?? '') ??
+                    StorageBackend.fallback,
+              )
+            : StorageBackend.fallback);
+
+    // --- Step 9: Extras ---
     var resolvedGit = initGit;
     var resolvedPubGet = runPubGet;
     if (interactive && (resolvedGit == null || resolvedPubGet == null)) {
-      _stepHeader(8, 'Extras');
+      _stepHeader(9, 'Extras');
       resolvedGit ??= _logger.confirm(
         'Initialize a git repository?',
         defaultValue: true,
@@ -126,6 +137,7 @@ class CreateWizard {
       featureIds: selectedFeatures,
       addOnIds: selectedAddOns,
       palette: resolvedPalette,
+      storage: resolvedStorage,
       initGit: resolvedGit ?? true,
       runPubGet: resolvedPubGet ?? true,
     );
@@ -149,6 +161,7 @@ class CreateWizard {
         org: resolvedOrg,
         preset: preset.id,
         color: resolvedPalette.id,
+        storage: resolvedStorage.id,
       ).save();
     }
 
@@ -320,6 +333,19 @@ class CreateWizard {
     }
   }
 
+  StorageBackend _promptStorage(StorageBackend fallback) {
+    _stepHeader(8, 'Local storage');
+    final choice = _logger.chooseOne<StorageBackend>(
+      'Which package should back local storage?',
+      choices: StorageBackend.values,
+      defaultValue: fallback,
+      display: (backend) => '${backend.title.padRight(10)} '
+          '${darkGray.wrap(backend.description)}',
+    );
+    _logger.info('');
+    return choice;
+  }
+
   // ── Output helpers ──────────────────────────────────────────────
 
   void _stepHeader(int step, String title) {
@@ -349,6 +375,7 @@ class CreateWizard {
           '${addOnTitles.isEmpty ? '—' : addOnTitles.join(', ')}')
       ..info('  Theme color   ${config.palette.title} '
           '(${config.palette.hex})')
+      ..info('  Storage       ${config.storage.title}')
       ..info('  Git init      ${config.initGit ? 'yes' : 'no'}')
       ..info('  pub get       ${config.runPubGet ? 'yes' : 'no'}')
       ..info(lightYellow.wrap('────────────────────────────────────────')!)

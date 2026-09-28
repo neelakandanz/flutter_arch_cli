@@ -1,10 +1,14 @@
+import '../../models/storage_backend.dart';
 import '../../utils/string_utils.dart';
 
 /// Generates all files for the core/ layer.
 class CoreTemplates {
   const CoreTemplates._();
 
-  static Map<String, String> generate({required String projectName}) {
+  static Map<String, String> generate({
+    required String projectName,
+    StorageBackend storage = StorageBackend.fallback,
+  }) {
     return {
       ..._constants(projectName),
       ..._enums(),
@@ -15,7 +19,7 @@ class CoreTemplates {
       ..._utils(),
       ..._validators(),
       ..._network(projectName),
-      ..._storage(projectName),
+      ..._storage(storage),
       ..._services(projectName),
     };
   }
@@ -427,7 +431,214 @@ class NetworkInfo {
 }
 ''';
 
-  static Map<String, String> _storage(String projectName) => {
+  /// The `LocalStorage` wrapper for [storage].
+  ///
+  /// Every variant exposes the same API — including the synchronous `read`
+  /// and `hasKey` that preferences are read with before the first frame — so
+  /// nothing else in the generated project changes with the backend. The SQL
+  /// backends get that by loading the table into memory once in `init()` and
+  /// writing through on every change.
+  static String _localStorage(StorageBackend storage) {
+    switch (storage) {
+      case StorageBackend.hiveCe:
+        return '''
+import 'package:get/get.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
+
+/// Wrapper around a Hive CE box for non-sensitive local data.
+///
+/// Call [init] once, before the first read — `bootstrap()` does this.
+class LocalStorage extends GetxService {
+  static const String _boxName = 'app_storage';
+
+  /// Opens the backing box. Safe to call more than once.
+  static Future<void> init() async {
+    if (Hive.isBoxOpen(_boxName)) return;
+    await Hive.initFlutter();
+    await Hive.openBox<dynamic>(_boxName);
+  }
+
+  Box<dynamic> get _box => Hive.box<dynamic>(_boxName);
+
+  T? read<T>(String key) => _box.get(key) as T?;
+  Future<void> write(String key, dynamic value) => _box.put(key, value);
+  Future<void> remove(String key) => _box.delete(key);
+  Future<void> clearAll() async => _box.clear();
+  bool hasKey(String key) => _box.containsKey(key);
+}
+''';
+      case StorageBackend.drift:
+        return '''
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:get/get.dart';
+
+/// Wrapper around a Drift (SQLite) key-value table for non-sensitive local
+/// data.
+///
+/// Values are JSON-encoded. The table is loaded into memory by [init], so
+/// reads stay synchronous; writes update memory first, then the database.
+/// Call [init] once, before the first read — `bootstrap()` does this.
+class LocalStorage extends GetxService {
+  static _KeyValueDatabase? _db;
+  static final Map<String, dynamic> _cache = <String, dynamic>{};
+
+  /// Opens the database and loads every stored value. Safe to call more
+  /// than once.
+  static Future<void> init() async {
+    if (_db != null) return;
+    final db = _KeyValueDatabase();
+    final rows = await db
+        .customSelect('SELECT key, value FROM \${_KeyValueDatabase.table}')
+        .get();
+    for (final row in rows) {
+      _cache[row.read<String>('key')] = jsonDecode(row.read<String>('value'));
+    }
+    _db = db;
+  }
+
+  /// The underlying database, for adding your own tables and queries.
+  static GeneratedDatabase get database => _requireDb();
+
+  static _KeyValueDatabase _requireDb() {
+    final db = _db;
+    if (db == null) {
+      throw StateError('LocalStorage.init() must be awaited before use.');
+    }
+    return db;
+  }
+
+  T? read<T>(String key) => _cache[key] as T?;
+
+  Future<void> write(String key, dynamic value) {
+    _cache[key] = value;
+    return _requireDb().customStatement(
+      'INSERT OR REPLACE INTO \${_KeyValueDatabase.table} (key, value) '
+      'VALUES (?, ?)',
+      [key, jsonEncode(value)],
+    );
+  }
+
+  Future<void> remove(String key) {
+    _cache.remove(key);
+    return _requireDb().customStatement(
+      'DELETE FROM \${_KeyValueDatabase.table} WHERE key = ?',
+      [key],
+    );
+  }
+
+  Future<void> clearAll() {
+    _cache.clear();
+    return _requireDb()
+        .customStatement('DELETE FROM \${_KeyValueDatabase.table}');
+  }
+
+  bool hasKey(String key) => _cache.containsKey(key);
+}
+
+/// A schema written by hand, so the project compiles without a
+/// `build_runner` step. Add generated Drift tables alongside it once you run
+/// code generation.
+class _KeyValueDatabase extends GeneratedDatabase {
+  _KeyValueDatabase() : super(driftDatabase(name: 'app_storage'));
+
+  static const String table = 'key_value';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables => const [];
+
+  @override
+  Iterable<DatabaseSchemaEntity> get allSchemaEntities => const [];
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => customStatement(
+          'CREATE TABLE IF NOT EXISTS \$table '
+          '(key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
+        ),
+      );
+}
+''';
+      case StorageBackend.sqflite:
+        return '''
+import 'dart:convert';
+
+import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// Wrapper around a sqflite key-value table for non-sensitive local data.
+///
+/// Values are JSON-encoded. The table is loaded into memory by [init], so
+/// reads stay synchronous; writes update memory first, then the database.
+/// Call [init] once, before the first read — `bootstrap()` does this.
+class LocalStorage extends GetxService {
+  static const String _table = 'key_value';
+  static Database? _db;
+  static final Map<String, dynamic> _cache = <String, dynamic>{};
+
+  /// Opens the database and loads every stored value. Safe to call more
+  /// than once.
+  static Future<void> init() async {
+    if (_db != null) return;
+    final db = await openDatabase(
+      p.join(await getDatabasesPath(), 'app_storage.db'),
+      version: 1,
+      onCreate: (db, version) => db.execute(
+        'CREATE TABLE \$_table '
+        '(key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
+      ),
+    );
+    for (final row in await db.query(_table)) {
+      _cache[row['key']! as String] = jsonDecode(row['value']! as String);
+    }
+    _db = db;
+  }
+
+  /// The underlying database, for adding your own tables and queries.
+  static Database get database => _requireDb();
+
+  static Database _requireDb() {
+    final db = _db;
+    if (db == null) {
+      throw StateError('LocalStorage.init() must be awaited before use.');
+    }
+    return db;
+  }
+
+  T? read<T>(String key) => _cache[key] as T?;
+
+  Future<void> write(String key, dynamic value) async {
+    _cache[key] = value;
+    await _requireDb().insert(
+      _table,
+      {'key': key, 'value': jsonEncode(value)},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> remove(String key) async {
+    _cache.remove(key);
+    await _requireDb().delete(_table, where: 'key = ?', whereArgs: [key]);
+  }
+
+  Future<void> clearAll() async {
+    _cache.clear();
+    await _requireDb().delete(_table);
+  }
+
+  bool hasKey(String key) => _cache.containsKey(key);
+}
+''';
+    }
+  }
+
+  static Map<String, String> _storage(StorageBackend storage) => {
         'lib/core/storage/secure_storage.dart': '''
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
@@ -445,21 +656,7 @@ class SecureStorage extends GetxService {
   Future<bool> containsKey(String key) => _storage.containsKey(key: key);
 }
 ''',
-        'lib/core/storage/local_storage.dart': '''
-import 'package:get/get.dart';
-import 'package:get_storage/get_storage.dart';
-
-/// Wrapper around GetStorage for non-sensitive local data.
-class LocalStorage extends GetxService {
-  final GetStorage _box = GetStorage();
-
-  T? read<T>(String key) => _box.read<T>(key);
-  Future<void> write(String key, dynamic value) => _box.write(key, value);
-  Future<void> remove(String key) => _box.remove(key);
-  Future<void> clearAll() => _box.erase();
-  bool hasKey(String key) => _box.hasData(key);
-}
-''',
+        'lib/core/storage/local_storage.dart': _localStorage(storage),
         'lib/core/storage/storage_keys.dart': '''
 /// Storage key constants for local and secure storage.
 class StorageKeys {

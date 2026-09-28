@@ -9,10 +9,12 @@ class PubspecTemplate {
   const PubspecTemplate._();
 
   /// Packages imported by the always-generated layers.
+  ///
+  /// The local storage package is absent on purpose: it comes from the
+  /// chosen `StorageBackend`.
   static const Map<String, String> _baseDependencies = {
     'get': '^4.6.6',
     'dio': '^5.7.0',
-    'get_storage': '^2.1.1',
     'flutter_secure_storage': '^9.2.2',
     'connectivity_plus': '^6.0.5',
     'logger': '^2.4.0',
@@ -22,7 +24,10 @@ class PubspecTemplate {
 
   /// Returns the pubspec.yaml content.
   static String generate({required ProjectConfig config}) {
-    final dependencies = <String, String>{..._baseDependencies};
+    final dependencies = <String, String>{
+      ..._baseDependencies,
+      ...config.storage.dependencies,
+    };
     final devDependencies = <String, String>{'flutter_lints': '^5.0.0'};
     final sdkDependencies = <String>{};
 

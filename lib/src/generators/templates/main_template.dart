@@ -62,7 +62,6 @@ Future<void> main() => bootstrap(Flavor.dev);
       "import 'package:flutter/services.dart';",
       // Only the early-service registrations below touch Get.
       if (needsEarlyStorage) "import 'package:get/get.dart';",
-      "import 'package:get_storage/get_storage.dart';",
       '',
       "import 'app/app.dart';",
       "import 'app/config/app_config.dart';",
@@ -72,7 +71,7 @@ Future<void> main() => bootstrap(Flavor.dev);
       "import 'core/services/logging_service.dart';",
       if (config.hasAddOn('theme_switcher'))
         "import 'core/services/theme_service.dart';",
-      if (needsEarlyStorage) "import 'core/storage/local_storage.dart';",
+      "import 'core/storage/local_storage.dart';",
     ];
 
     // The storage wrapper is needed before runApp so persisted preferences
@@ -97,7 +96,7 @@ Future<void> bootstrap(Flavor flavor) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Local storage must be ready before anything reads a preference.
-  await GetStorage.init();
+  await LocalStorage.init();
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,

@@ -1,13 +1,16 @@
 import 'package:flutter_archx/src/generators/templates/pubspec_template.dart';
 import 'package:flutter_archx/src/generators/templates/route_templates.dart';
 import 'package:flutter_archx/src/models/project_config.dart';
+import 'package:flutter_archx/src/models/storage_backend.dart';
 import 'package:test/test.dart';
 
 ProjectConfig buildConfig({
   Set<String> features = const {'home'},
   Set<String> addOns = const {},
+  StorageBackend storage = StorageBackend.fallback,
 }) {
   return ProjectConfig(
+    storage: storage,
     projectName: 'demo_app',
     projectPath: '/tmp/demo_app',
     org: 'com.example',
@@ -91,7 +94,6 @@ void main() {
       for (final package in [
         'get:',
         'dio:',
-        'get_storage:',
         'flutter_secure_storage:',
         'connectivity_plus:',
         'logger:',
@@ -99,6 +101,32 @@ void main() {
       ]) {
         expect(pubspec, contains(package));
       }
+    });
+
+    test('defaults local storage to hive_ce and never adds get_storage', () {
+      final pubspec = PubspecTemplate.generate(config: buildConfig());
+
+      expect(pubspec, contains('hive_ce:'));
+      expect(pubspec, contains('hive_ce_flutter:'));
+      expect(pubspec, isNot(contains('get_storage')));
+      expect(pubspec, isNot(contains('drift')));
+      expect(pubspec, isNot(contains('sqflite')));
+    });
+
+    test('adds only the chosen storage backend packages', () {
+      final drift = PubspecTemplate.generate(
+        config: buildConfig(storage: StorageBackend.drift),
+      );
+      expect(drift, contains('drift:'));
+      expect(drift, contains('drift_flutter:'));
+      expect(drift, isNot(contains('hive_ce')));
+
+      final sqflite = PubspecTemplate.generate(
+        config: buildConfig(storage: StorageBackend.sqflite),
+      );
+      expect(sqflite, contains('sqflite:'));
+      expect(sqflite, contains('path:'));
+      expect(sqflite, isNot(contains('hive_ce')));
     });
 
     test('omits add-on packages that were not selected', () {

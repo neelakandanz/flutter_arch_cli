@@ -63,7 +63,13 @@ Walks you through seven steps and shows a summary before writing anything:
   ◯  Indigo       #4f46e5   Deep indigo
   ◯  Custom…                Enter your own hex code
 
-▸ Step 8 — Extras          git init? pub get?
+▸ Step 8 — Local storage
+? Which package should back local storage?
+❯ Hive CE    Fast pure-Dart key-value boxes (default)
+  Drift      Typed SQLite ORM, ready for relational tables
+  sqflite    Plain SQLite with hand-written SQL
+
+▸ Step 9 — Extras          git init? pub get?
 
 ── Summary ─────────────────────────────
   Project       my_app
@@ -73,11 +79,12 @@ Walks you through seven steps and shows a summary before writing anything:
   Features (8)  Splash Screen, Onboarding Slides, Login, ...
   Add-ons (3)   Theme Switcher, Offline Banner, Project Documentation
   Theme color   Monochrome (#111111)
+  Storage       Hive CE
 ────────────────────────────────────────
 ? Create this project? (Y/n)
 ```
 
-Your organization and theme color are remembered in `~/.flutter_archx.json` and
+Your organization, theme color, and storage backend are remembered in `~/.flutter_archx.json` and
 pre-fill the prompts next time. Unattended runs ignore them and stay
 deterministic.
 
@@ -99,6 +106,10 @@ flutter-arch create my_app --features splash,login,home --add-ons theme_switcher
 flutter-arch create my_app --color teal --yes
 flutter-arch create my_app --color "#0f766e" --yes
 
+# SQLite instead of the default Hive CE
+flutter-arch create my_app --storage drift --yes
+flutter-arch create my_app --storage sqflite --yes
+
 # See every valid id
 flutter-arch create --list
 ```
@@ -113,6 +124,7 @@ flutter-arch create --list
 | `--features`, `-f` | Comma-separated feature ids, or `all` | from preset |
 | `--add-ons`, `-a` | Comma-separated add-on ids, `all`, or `none` | from preset |
 | `--color`, `-c` | Palette name or hex code (see [Theme colors](#theme-colors)) | `mono` |
+| `--storage`, `-s` | `hive_ce`, `drift`, or `sqflite` (see [Local storage](#local-storage)) | `hive_ce` |
 | `--list` | Print every preset, feature, add-on, and theme color, then exit | — |
 | `--yes`, `-y` | Skip all prompts | `false` |
 | `--no-git` | Skip `git init` | (git runs) |
@@ -184,6 +196,26 @@ Only the brand colors change. `success`, `warning`, `error`, and `info` stay
 colorful in every palette, because a red error reads faster than a
 brand-tinted one. Everything lands in plain `Color` constants, so editing the
 palette by hand afterwards stays a one-file job.
+
+## Local storage
+
+`--storage` picks the package behind `lib/core/storage/local_storage.dart`,
+the wrapper used for non-sensitive data such as preferences and cached
+responses. Sensitive data always goes through `SecureStorage`
+(`flutter_secure_storage`).
+
+| Id | Package | Notes |
+| --- | --- | --- |
+| `hive_ce` | [`hive_ce`](https://pub.dev/packages/hive_ce) | Default. Pure-Dart key-value box, no native setup |
+| `drift` | [`drift`](https://pub.dev/packages/drift) | SQLite ORM. Ships a hand-written key-value table, so no `build_runner` step before the first build |
+| `sqflite` | [`sqflite`](https://pub.dev/packages/sqflite) | Plain SQLite with hand-written SQL |
+
+Every backend generates the same `LocalStorage` API — `read<T>()`, `write()`,
+`remove()`, `clearAll()`, `hasKey()` — so the rest of the project doesn't
+change with the choice. `bootstrap()` awaits `LocalStorage.init()` before
+the first frame. The SQL backends load their table into memory there, which
+keeps `read` synchronous. `LocalStorage.database` gives you the underlying
+database when you want your own tables.
 
 ## `add feature`
 
@@ -272,7 +304,8 @@ lib/features/<name>/
 
 - **GetX** — state management, routing, dependency injection
 - **Dio** — HTTP client with auth, retry, and logging interceptors
-- **GetStorage** + **FlutterSecureStorage** — local and secure persistence
+- **Hive CE** (or **Drift** / **sqflite**) + **FlutterSecureStorage** — local
+  and secure persistence
 - **Clean Architecture** — app, core, data, domain, features, shared
 
 ## Requirements

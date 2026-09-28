@@ -6,7 +6,7 @@ import 'add_command.dart';
 import 'create_command.dart';
 
 /// The version of the flutter_archx package.
-const packageVersion = '2.0.0';
+const packageVersion = '2.2.0';
 
 /// The command runner for the `flutter-arch` CLI.
 ///
